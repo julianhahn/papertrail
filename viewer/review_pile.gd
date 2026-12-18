@@ -1,7 +1,8 @@
 extends Node3D
 ## Progress belongs to one local user and one immutable PR comparison.
 signal changed
-signal landed(slot)
+signal departing(slot)
+const DURATION = .72
 var table
 var order = []
 var store_path = ""
@@ -106,14 +107,14 @@ func change(i, restore = false):
 	var end = Vector3(0, .1 + min(12, order.size()) * .018, .31 - minf(page.h, 1.4) * .5)
 	var pose = func(t):
 		var lift = sin(t * PI)
-		var fold = smoothstep(.0, .36, t)
-		var travel = smoothstep(.61, 1., t)
-		var flip = PI * smoothstep(.25, .65, t)
+		var fold = smoothstep(.22, .49, t)
+		var travel = smoothstep(0., 1., t)
+		var flip = PI * smoothstep(.5, .88, travel)
 		var radius = strips[0].get_child(0).mesh.size.y * .5
 		paper.rotation.x = flip
 		paper.position = (
 			start.lerp(end, travel)
-			+ Vector3.UP * (lift * .24)
+			+ Vector3.UP * (lift * .10)
 			+ Vector3.BACK * radius
 			- paper.transform.basis.z * radius
 		)
@@ -129,7 +130,7 @@ func change(i, restore = false):
 			hinge += axis * 2 + Vector3.UP * .004 * fold
 	pose.call(1. if restore else 0.)
 	var tween = create_tween()
-	tween.tween_method(pose, 1. if restore else 0., 0. if restore else 1., .72)
+	tween.tween_method(pose, 1. if restore else 0., 0. if restore else 1., DURATION)
 	tween.tween_callback(
 		func():
 			paper.queue_free()
@@ -139,6 +140,6 @@ func change(i, restore = false):
 			flying = -1
 			table.last_view = []
 			redraw()
-			if not restore:
-				landed.emit(i)
 	)
+	if not restore:
+		departing.emit(i)

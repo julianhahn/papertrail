@@ -887,7 +887,6 @@ func setup_overview(layer):
 				0:
 					fit()
 				1:
-					angle = 0.0
 					fit(false)
 				2:
 					room()
@@ -1047,30 +1046,46 @@ func box(at, size, m):
 	return instance(mesh, m, at)
 
 
+var camera_motion: Tween
+var zoom_target = 0.
+var panel_width = 0.
+
+
+func stop_camera():
+	if camera_motion and camera_motion.is_valid():
+		camera_motion.kill()
+	zoom_target = 0.
+
+
+func pan_to(center, distance, tilt, rotation_y = 0.):
+	stop_camera()
+	var duration = .42
+	if browser.visible and browser.pile.flying >= 0:
+		duration = browser.pile.DURATION
+	camera_motion = create_tween().set_parallel().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	camera_motion.tween_property(self, "aim", center, duration)
+	camera_motion.tween_property(self, "dist", distance, duration)
+	camera_motion.tween_property(self, "angle", tilt, duration)
+	camera_motion.tween_property(self, "offset", rotation_y, duration)
+
+
 func fit(lean = true):
 	if browser.visible:
 		browser.highlight(-1)
 	if reader.card:
-		aim = reader.center()
-		dist = reader.distance()
-		offset = reader.card.global_rotation.y
-		angle = .16 if lean else 0.
+		pan_to(reader.center(), reader.distance(), .16 if lean else 0., reader.card.global_rotation.y)
 		return
 	trace_reset()
 	if not library:
 		heading.text = overview_title
 		info.text = overview_info
-	if lean:
-		angle = 0. if browser.visible else (.34 if library else .56)
-	offset = 0
-	aim = Vector3(0, 0, .39 if angle > 0 else 0)
-	dist = fit_distance()
-	if browser.visible:
-		dist *= desk_scale()
-		aim *= desk_scale()
+	var tilt = 0. if browser.visible or not lean else (.34 if library else .56)
+	var center = Vector3(0, 0, .39 if tilt > 0 else 0)
+	var distance = fit_distance()
 	if library and archive.visible:
-		aim.x = 1.95
-		dist = maxf(11.9, 22.1 / aspect() + 1.65)
+		center.x = 1.95
+		distance = maxf(11.9, 22.1 / aspect() + 1.65)
+	pan_to(center * desk_scale(), distance * desk_scale(), tilt)
 
 
 func fit_distance():
@@ -1083,10 +1098,7 @@ func aspect():
 
 
 func room():
-	dist = 17.8 * desk_scale()
-	angle = 1.15
-	offset = -.29
-	aim = Vector3(0, 1, -1.25)
+	pan_to(Vector3(0, 1, -1.25), 17.8 * desk_scale(), 1.15, -.29)
 
 
 func focus(i):
@@ -1104,21 +1116,15 @@ func focus(i):
 			info.text = "  " + q.host + "    /    " + q.entry
 	if browser.visible:
 		browser.highlight(i)
-	offset = 0
-	angle = 0. if browser.visible else .24
-	aim = Vector3(p.x, 0, p.z + .05)
 	var visible_height = minf(p.h, 1.39) if browser.visible else p.h
-	aim.z -= (p.h - visible_height) * .5
-	dist = max(visible_height * 1.65, p.w * 1.52 / aspect())
+	var center = Vector3(p.x, 0, p.z + .05 - (p.h - visible_height) * .5)
+	pan_to(center, max(visible_height * 1.65, p.w * 1.52 / aspect()), 0. if browser.visible else .24)
 
 
 func inspect_board(q):
 	if browser.visible:
 		browser.highlight_group(q)
-	offset = 0
-	angle = 0. if browser.visible else .14
-	aim = Vector3(q.x, 0, q.z)
-	dist = max(q.h * 1.65, q.w * 1.55 / aspect())
+	pan_to(Vector3(q.x, 0, q.z), max(q.h * 1.65, q.w * 1.55 / aspect()), 0. if browser.visible else .14)
 	if q.id != "@key":
 		heading.text = q.title
 		info.text = "  " + q.host + "    /    " + q.entry
@@ -1129,11 +1135,7 @@ func camera_pose():
 
 
 func restore_camera(pose):
-	dist = pose.dist
-	aim = pose.aim
-	angle = pose.angle
-	offset = pose.offset
-	camera()
+	pan_to(pose.aim, pose.dist, pose.angle, pose.offset)
 
 
 func camera():
@@ -1142,7 +1144,7 @@ func camera():
 	var scale_factor = clampf(sqrt(8500000.0 / (res.x * res.y)), 1.0, 2.0) if angle == 0.0 else 1.0
 	if not is_equal_approx(vp.scaling_3d_scale, scale_factor):
 		vp.scaling_3d_scale = scale_factor
-	var aside = agent_panel.size.x + 24. if agent_panel.visible and not library else 0.
+	var aside = minf(panel_width, res.x * .8)
 	var distance = dist * maxf(1., res.x / (res.x - aside) * .87) if aside else dist
 	cam.position = aim + Vector3(sin(offset) * sin(angle), cos(angle), cos(offset) * sin(angle)) * distance
 	cam.h_offset = distance * tan(deg_to_rad(cam.fov * .5)) * aside / res.y
@@ -1157,8 +1159,17 @@ func hit(pt):
 
 
 func zoom(f, pt):
+	var target = clampf((zoom_target if zoom_target > 0 else dist) * f, .45, 20 * desk_scale())
+	stop_camera()
+	zoom_target = target
+	camera_motion = create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	camera_motion.tween_method(zoom_frame.bind(pt), dist, target, .16)
+	camera_motion.tween_callback(func(): zoom_target = 0.)
+
+
+func zoom_frame(value, pt):
 	var before = hit(pt)
-	dist = clamp(dist * f, .45, 20 * desk_scale())
+	dist = value
 	camera()
 	var after = hit(pt)
 	if before != null and after != null:
@@ -1325,6 +1336,7 @@ func _unhandled_input(e):
 		elif e.pressed and e.button_index in [4, 5]:
 			zoom(pow(.84, e.factor if e.button_index == 4 else -e.factor), e.position)
 	if e is InputEventMouseMotion and (move_mode or (drag and e.button_mask != 0)):
+		stop_camera()
 		var a = hit(e.position - e.relative)
 		var b = hit(e.position)
 		if a != null and b != null:
@@ -1365,10 +1377,15 @@ func pan_with_keys(delta):
 		0,
 		int(Input.is_key_pressed(KEY_S)) - int(Input.is_key_pressed(KEY_W))
 	)
+	if direction.is_zero_approx():
+		return
+	stop_camera()
 	aim += direction.normalized().rotated(Vector3.UP, offset) * dist * .65 * delta
 
 
 func _process(delta):
+	var panel_target = agent_panel.size.x + 24. if agent_panel.visible and not library else 0.
+	panel_width = move_toward(panel_width, panel_target, delta * 2000.)
 	if browser.visible:
 		pan_with_keys(delta)
 		if not get_window().has_focus() or browser.picker.visible:
@@ -1408,8 +1425,9 @@ func _process(delta):
 	if timer > .6:
 		timer = 0
 		poll()
-	aim.x = clamp(aim.x, -6 * desk_scale(), 6 * desk_scale())
-	aim.z = clamp(aim.z, -4 * desk_scale(), 4 * desk_scale())
+	if not camera_motion or not camera_motion.is_running():
+		aim.x = clamp(aim.x, -6 * desk_scale(), 6 * desk_scale())
+		aim.z = clamp(aim.z, -4 * desk_scale(), 4 * desk_scale())
 	camera()
 
 

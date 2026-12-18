@@ -284,6 +284,7 @@ func display(threads, error):
 
 
 func open(pile):
+	desk.stop_camera()
 	desk.switch_view(desk.flow.State.READING)
 	cover = Cover.OPENING
 	desk.motion.settle()

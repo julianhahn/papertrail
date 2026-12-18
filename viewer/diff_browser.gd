@@ -184,7 +184,7 @@ func open(scene, path, prepared):
 		key = JSON.stringify([desk.github.account, scene.pull_url, scene.base, scene.head])
 	pile.setup(table, key)
 	pile.changed.connect(update_controls)
-	pile.landed.connect(advance)
+	pile.departing.connect(advance)
 	if mark:
 		controls.show()
 	desk.environment.scale = Vector3(table.scale_factor, 1, table.scale_factor)

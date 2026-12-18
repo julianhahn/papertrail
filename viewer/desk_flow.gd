@@ -55,6 +55,7 @@ func reset_deal():
 
 
 func begin():
+	desk.stop_camera()
 	if state != State.READING:
 		return
 	goal = State.MAP
