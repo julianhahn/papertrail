@@ -770,7 +770,7 @@ var offset = 0.0
 var drag = false
 var move_mode = false
 var prior_status = ""
-const MOVE_HINT = "  Move    /    Click or press Space to stop"
+const MOVE_HINT = "  Move    /    Click or press M to stop"
 var tab_index = 0
 var timer = 0.0
 var plane = Plane(Vector3.UP, 0.07)
@@ -1183,6 +1183,23 @@ func note_url(pos):
 
 var pressed_note = ""
 
+const ARROW_DIRECTIONS = {
+	KEY_LEFT: Vector2.LEFT, KEY_RIGHT: Vector2.RIGHT, KEY_UP: Vector2.UP, KEY_DOWN: Vector2.DOWN
+}
+
+
+func jump_to_sheet(direction):
+	var center = get_viewport().get_visible_rect().get_center()
+	var origin = hit(center)
+	var ahead = hit(center + direction * 32.)
+	if origin == null or ahead == null:
+		return
+	var ray = Vector2(ahead.x - origin.x, ahead.z - origin.z).normalized()
+	var target = browser.table.neighbor(Vector2(origin.x, origin.z), ray, browser.pile.order)
+	if target >= 0:
+		focus(target)
+		camera()
+
 
 func _unhandled_input(e):
 	if agent_panel.visible and e is InputEventKey:
@@ -1190,13 +1207,25 @@ func _unhandled_input(e):
 			agent_panel.hide()
 		return
 	if browser.visible and e is InputEventKey and e.pressed and not e.echo:
+		if e.keycode == KEY_SPACE:
+			move_mode = false
+			var center = hit(get_viewport().get_visible_rect().get_center())
+			if center != null:
+				for i in pages.size():
+					var file = pages[i]
+					if abs(center.x - file.x) < file.w * .5 and abs(center.z - file.z) < file.h * .5:
+						if i not in browser.pile.order and browser.pile.flying < 0:
+							browser.highlight(i)
+							browser.mark_current()
+						break
+			return
 		if e.keycode == KEY_R and not e.ctrl_pressed:
 			browser.mark_current()
 			return
 		if e.keycode == KEY_Z and e.ctrl_pressed:
 			browser.undo_last()
 			return
-		if e.keycode == KEY_SPACE or (move_mode and e.keycode == KEY_ESCAPE):
+		if e.keycode == KEY_M or (move_mode and e.keycode == KEY_ESCAPE):
 			move_mode = not move_mode
 			return
 		move_mode = false
@@ -1213,8 +1242,9 @@ func _unhandled_input(e):
 	if browser.visible and e is InputEventKey and e.pressed and e.ctrl_pressed and e.keycode == KEY_P:
 		browser.open_files()
 		return
-	if browser.visible and e is InputEventKey and e.pressed and e.keycode in [KEY_LEFT, KEY_RIGHT]:
-		browser.step(1 if e.keycode == KEY_RIGHT else -1)
+	if browser.visible and e is InputEventKey and e.pressed and e.keycode in ARROW_DIRECTIONS:
+		if not e.echo:
+			jump_to_sheet(ARROW_DIRECTIONS[e.keycode])
 		return
 	if flow.active():
 		if e is InputEventKey and e.pressed and e.keycode == KEY_ESCAPE:
@@ -1318,8 +1348,29 @@ func _unhandled_input(e):
 	camera()
 
 
+func pan_with_keys(delta):
+	var owner = get_viewport().gui_get_focus_owner()
+	if (
+		not get_window().has_focus()
+		or browser.picker.visible
+		or agent_panel.visible
+		or owner is LineEdit
+		or owner is TextEdit
+	):
+		return
+	if Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_ALT) or Input.is_key_pressed(KEY_META):
+		return
+	var direction = Vector3(
+		int(Input.is_key_pressed(KEY_D)) - int(Input.is_key_pressed(KEY_A)),
+		0,
+		int(Input.is_key_pressed(KEY_S)) - int(Input.is_key_pressed(KEY_W))
+	)
+	aim += direction.normalized().rotated(Vector3.UP, offset) * dist * .65 * delta
+
+
 func _process(delta):
 	if browser.visible:
+		pan_with_keys(delta)
 		if not get_window().has_focus() or browser.picker.visible:
 			move_mode = false
 		if Input.get_mouse_button_mask() == 0:

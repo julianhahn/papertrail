@@ -52,13 +52,11 @@ func load_pages(catalog, base, index):
 				page.w = WIDTH
 				page.h = 0.
 				page.rows = []
-				by_path[page.path] = pages.size()
 				pages.append(page)
 				boards.back().count += 1
 			if pages.is_empty() or pages.back().path != tile.path:
 				return false
 			var file = pages.back()
-			tile.file_index = pages.size() - 1
 			tile.pixels = Print.tile_height(tile)
 			tile.h = tile.pixels * UNIT
 			tile.w = WIDTH
@@ -67,7 +65,52 @@ func load_pages(catalog, base, index):
 			file.rows.append_array(tile.rows)
 			tiles.append(tile)
 	arrange()
+	index_sheets()
 	return true
+
+
+func index_sheets():
+	# Follow physical columns within each component. Saved progress uses paths.
+	pages.sort_custom(
+		func(a, b):
+			if a.board != b.board:
+				return a.board < b.board
+			if a.x != b.x:
+				return a.x < b.x
+			return a.z < b.z
+	)
+	for i in pages.size():
+		var page = pages[i]
+		by_path[page.path] = i
+		page.ordinal = i + 1
+	for tile in tiles:
+		tile.file_index = by_path[tile.path]
+		tile.ordinal = tile.file_index + 1
+
+
+## Cast across sheet rectangles in desk coordinates, ignoring the sheet under the camera.
+## A narrow tolerance bridges the gutters between sheets of different heights.
+func neighbor(origin: Vector2, direction: Vector2, reviewed: Array):
+	var best = -1
+	var distance = INF
+	var normal = direction.orthogonal()
+	for i in pages.size():
+		if i in reviewed:
+			continue
+		var page = pages[i]
+		var delta = Vector2(page.x, page.z) - origin
+		var half = Vector2(page.w, page.h) * .5
+		var forward = delta.dot(direction) - half.dot(direction.abs())
+		if forward <= 0.:
+			continue
+		var gap = maxf(0., absf(delta.dot(normal)) - half.dot(normal.abs()))
+		if gap > GAP * 2:
+			continue
+		var score = forward + gap * 2
+		if score < distance:
+			distance = score
+			best = i
+	return best
 
 
 func arrange():

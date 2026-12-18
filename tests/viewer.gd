@@ -110,6 +110,31 @@ func fixture(slot):
 	return {"path": path, "spread": slot, "slot": 0}
 
 
+func check_reading_order():
+	var layout = Browser.Table.new()
+	layout.pages = [
+		{"x": 0, "z": 0, "w": 2, "h": 8},
+		{"x": 3, "z": -2, "w": 2, "h": 3.9},
+		{"x": 3, "z": 2, "w": 2, "h": 3.9},
+		{"x": 6, "z": 0, "w": 2, "h": 8}
+	]
+	check(layout.neighbor(Vector2(0, -2), Vector2.RIGHT, []) == 1, "right at the header")
+	check(layout.neighbor(Vector2(0, 2), Vector2.RIGHT, []) == 2, "right after panning down")
+	check(layout.neighbor(Vector2(0, 2), Vector2.RIGHT, [2]) == 3, "skip reviewed sheets")
+	check(layout.neighbor(Vector2(3, 2), Vector2.UP, []) == 1, "up")
+	check(layout.neighbor(Vector2(3, -2), Vector2.DOWN, []) == 2, "down")
+	check(layout.neighbor(Vector2(0, 0), Vector2.LEFT, []) == -1, "stop at desk edge")
+	var table = Browser.Table.new()
+	for p in [["right", 1, 0], ["bottom", 0, 2], ["top", 0, 0]]:
+		table.pages.append({"board": 0, "path": p[0], "x": p[1], "z": p[2]})
+		table.tiles.append({"path": p[0]})
+	table.index_sheets()
+	check(table.by_path == {"top": 0, "bottom": 1, "right": 2}, "read down columns from top left")
+	check(
+		table.tiles[0].file_index == 2 and table.tiles[0].ordinal == 3, "printed sheet matches reading order"
+	)
+
+
 func check_large_table():
 	var table = Browser.Table.new()
 	for count in [1, 716]:
@@ -134,6 +159,7 @@ func check_large_table():
 
 
 func run():
+	check_reading_order()
 	check_large_table()
 	var repo = {"nameWithOwner": "org/repo"}
 	var a = {
@@ -197,6 +223,7 @@ func run():
 	browser.open(
 		{"revision": "before → after", "head": "after", "base": "before", "warnings": []}, working, null
 	)
+	check(browser.focused_slot == 0, "start at top left")
 	check(desk.pages.size() == 2 and desk.plates.size() == 1, "single continuous table")
 	check(browser.added.text == "+2" and browser.removed.text == "−0", "PR totals")
 	browser.fill_files("")

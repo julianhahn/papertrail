@@ -45,11 +45,11 @@ func install(owner_desk, bar):
 	added.add_theme_color_override("font_color", Color("8bdfaa"))
 	removed.add_theme_color_override("font_color", Color("ff988d"))
 	previous = desk.button(self, "‹", step.bind(-1))
-	previous.tooltip_text = "Previous file  ←"
+	previous.tooltip_text = "Previous unread file"
 	add_child(counter)
 	counter.add_theme_font_size_override("font_size", 14)
 	next = desk.button(self, "›", step.bind(1))
-	next.tooltip_text = "Next file  →"
+	next.tooltip_text = "Next unread file"
 	picker.install(
 		desk,
 		"Changed files",
@@ -64,7 +64,7 @@ func install(owner_desk, bar):
 func install_review(bar):
 	bar.add_child(controls)
 	controls.hide()
-	mark = desk.button(controls, "Reviewed  R", mark_current)
+	mark = desk.button(controls, "Reviewed  Space", mark_current)
 	mark.tooltip_text = "Mark this file reviewed locally and move to the next unread file"
 	undo = desk.button(controls, "Undo", undo_last)
 	undo.tooltip_text = "Return the last sheet to its original place   Ctrl+Z"
@@ -74,7 +74,7 @@ func update_controls():
 	if not mark or not pile:
 		return
 	mark.disabled = pile.flying >= 0 or pile.order.size() == desk.pages.size()
-	mark.text = "Reviewed  R" if focused_slot >= 0 else "Start review"
+	mark.text = "Reviewed  Space" if focused_slot >= 0 else "Start review"
 	undo.text = "↶  %d / %d reviewed" % [pile.order.size(), desk.pages.size()]
 	undo.disabled = pile.flying >= 0 or pile.order.is_empty()
 	previous.disabled = unread(focused_slot - 1 if focused_slot >= 0 else group_start - 1, -1) < 0
@@ -189,10 +189,13 @@ func open(scene, path, prepared):
 		controls.show()
 	desk.environment.scale = Vector3(table.scale_factor, 1, table.scale_factor)
 	show()
-	desk.overview_info = "  " + revision + "    /    Right-click to review    /    Space to move"
+	desk.overview_info = "  " + revision + "    /    Right-click to review    /    M to move"
 	if not warnings.is_empty():
 		desk.overview_info += "    /    %d incomplete patches" % warnings.size()
 	desk.fit()
+	var first = unread(0, 1)
+	if first >= 0:
+		desk.focus(first)
 	desk.camera()
 
 
