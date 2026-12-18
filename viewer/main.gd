@@ -309,7 +309,8 @@ func group_rows(rows):
 func caption(node,txt,x,z,size_px,ink,width_px,lines=1,hand=false):
  var label=Label3D.new()
  label.text=txt
- label.position=Vector3(x,.061,z)
+ # Keep lettering just above the cover (.037) and below the next folder (.044).
+ label.position=Vector3(x,.040,z)
  label.rotation.x=-PI/2
  label.font_size=size_px
  label.pixel_size=.00085
