@@ -1097,7 +1097,9 @@ func focus(i):
 	offset = 0
 	angle = .24
 	aim = Vector3(p.x, 0, p.z + .05)
-	dist = max(p.h * 1.65, p.w * 1.52 / aspect())
+	var visible_height = minf(p.h, 1.39) if browser.visible else p.h
+	aim.z -= (p.h - visible_height) * .5
+	dist = max(visible_height * 1.65, p.w * 1.52 / aspect())
 
 
 func inspect_board(q):

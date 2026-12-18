@@ -114,7 +114,7 @@ func check_large_table():
 	for count in [1, 716]:
 		table.boards.append({"first": table.pages.size(), "count": count})
 		for i in count:
-			table.pages.append({})
+			table.pages.append({"h": 1.0 + i % 4})
 	table.arrange()
 	var points = table.WIDTH * 29. / 1920. * 2000. / 15.4 * 72. / 25.4
 	check(is_equal_approx(points, 14.), "physical print scale")
@@ -128,7 +128,7 @@ func check_large_table():
 			var key = Vector2(page.x, page.z)
 			seen[key] = true
 			check(abs(page.x - board.x) + table.WIDTH * .5 <= board.w * .5, "card inside board width")
-			check(abs(page.z - board.z) + table.HEIGHT * .5 <= board.h * .5, "card inside board height")
+			check(abs(page.z - board.z) + page.h * .5 <= board.h * .5, "card inside board height")
 	check(seen.size() == 717, "distinct positions")
 
 
@@ -214,6 +214,22 @@ func run():
 	await process_frame
 	await process_frame
 	check(desk.content.get_child_count() == 1, "same table retained")
+	# A 24-line diff crosses both a texture and a storage chunk boundary.
+	var chunk_a = catalog.read_json(working.path_join("spread-0.json"))
+	var chunk_b = catalog.read_json(working.path_join("spread-1.json"))
+	var sheet = chunk_a.pages[0]
+	sheet.parts = 2
+	chunk_b.pages[0] = sheet.duplicate(true)
+	chunk_b.pages[0].part = 2
+	for i in 22:
+		sheet.rows.append(sheet.rows[0])
+	put("spread-0.json", chunk_a)
+	put("spread-1.json", chunk_b)
+	var table = Browser.Table.new()
+	check(table.load_pages(catalog, working, browser.index), "read split file")
+	check(table.pages.size() == 1 and table.pages[0].rows.size() == 24, "one page per file")
+	check(is_equal_approx(table.pages[0].h, (230. + 24 * 36) * table.UNIT), "one header and footer")
+	check(is_equal_approx(table.tiles[1].top, table.tiles[0].h), "no gap between strips")
 	browser.clear()
 	check(not browser.visible and browser.snapshot.is_empty(), "close clears revision and navigation")
 	desk.queue_free()

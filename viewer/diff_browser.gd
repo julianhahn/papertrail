@@ -34,16 +34,16 @@ func install(owner_desk, bar):
 	groups.get_popup().id_pressed.connect(go)
 	files = desk.button(self, "Files", open_files)
 	previous = desk.button(self, "‹", step.bind(-1))
-	previous.tooltip_text = "Previous card  ←"
+	previous.tooltip_text = "Previous file  ←"
 	add_child(counter)
 	counter.add_theme_font_size_override("font_size", 14)
 	next = desk.button(self, "›", step.bind(1))
-	next.tooltip_text = "Next card  →"
+	next.tooltip_text = "Next file  →"
 	picker.install(
 		desk,
 		"Changed files",
 		"Search by component, filename or path",
-		"Select a file to focus its first diff card.",
+		"Select a file to focus its page.",
 		fill_files,
 		choose_file,
 		720
@@ -129,7 +129,7 @@ func fill_files(term):
 func choose_file(i):
 	var entry = picker.items.get_item_metadata(i)
 	picker.hide()
-	desk.focus(table.offsets[int(entry.spread)] + int(entry.slot))
+	desk.focus(table.by_path[entry.path])
 
 
 func highlight(slot):
@@ -137,7 +137,7 @@ func highlight(slot):
 	focused_slot = slot
 	previous.disabled = slot <= 0
 	next.disabled = slot == desk.pages.size() - 1
-	counter.text = "%d / %d" % [slot + 1, desk.pages.size()] if slot >= 0 else "%d cards" % desk.pages.size()
+	counter.text = "%d / %d" % [slot + 1, desk.pages.size()] if slot >= 0 else ""
 	var menu = groups.get_popup()
 	for i in menu.item_count:
 		menu.set_item_checked(i, slot >= 0 and desk.pages[slot].board == i)
@@ -176,11 +176,11 @@ func step(direction):
 
 
 func go(number):
-	desk.inspect_board(table.boards[desk.pages[table.offsets[number]].board])
+	desk.inspect_board(table.components[number])
 
 
 func visible_paths():
 	var paths = {}
 	for i in table.details:
-		paths[desk.pages[i].path] = true
+		paths[table.tiles[i].path] = true
 	return paths.keys()

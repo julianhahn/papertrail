@@ -41,7 +41,7 @@ func _draw():
 			draw_set_transform(
 				Vector2((i % atlas.columns) * 320, floorf(float(i) / atlas.columns) * 176),
 				0,
-				Vector2(320. / 1920., 176. / 1058.)
+				Vector2(320. / 1920., 176. / data.pixels)
 			)
 			print_diff()
 		data = atlas
@@ -64,23 +64,27 @@ func print_board():
 	text(Vector2(2220, 81), "%s   •   Sheet %d / %d" % [count, data.part, data.parts], mono, 36, INK, 488)
 
 
+static func tile_height(tile):
+	return (153 if tile.part == 1 else 0) + 36 * tile.rows.size() + (77 if tile.part == tile.parts else 0)
+
+
 func print_diff():
 	var accent = Color(ACCENTS[int(data.environment.get_slice("-", 1)) % ACCENTS.size()])
-	draw_rect(Rect2(0, 0, 1920, 1058), PAPER)
-	draw_rect(Rect2(0, 0, 1920, 13), accent)
-	var tail = "  %d / %d" % [data.part, data.parts] if data.parts > 1 else ""
-	text(Vector2(36, 67), "%03d   %s%s" % [data.ordinal, data.title, tail], mono, 39, accent, 1390)
-	text(
-		Vector2(1450, 66),
-		"%s    +%d   −%d" % [data.status, data.additions, data.deletions],
-		mono,
-		31,
-		INK,
-		430
-	)
-	text(Vector2(36, 114), data.path, mono, 28, QUIET, 1848)
-	draw_line(Vector2(35, 137), Vector2(1885, 137), accent, 2)
-	var y = 153
+	draw_rect(Rect2(0, 0, 1920, data.pixels), PAPER)
+	if data.part == 1:
+		draw_rect(Rect2(0, 0, 1920, 13), accent)
+		text(Vector2(36, 67), "%03d   %s" % [data.ordinal, data.title], mono, 39, accent, 1390)
+		text(
+			Vector2(1450, 66),
+			"%s    +%d   −%d" % [data.status, data.additions, data.deletions],
+			mono,
+			31,
+			INK,
+			430
+		)
+		text(Vector2(36, 114), data.path, mono, 28, QUIET, 1848)
+		draw_line(Vector2(35, 137), Vector2(1885, 137), accent, 2)
+	var y = 153 if data.part == 1 else 0
 	for line in data.rows:
 		var colors = PALETTE[line[2]]
 		draw_rect(Rect2(24, y, 1872, 36), Color(colors[0]))
@@ -88,11 +92,13 @@ func print_diff():
 		draw_string(mono, Vector2(34, y + 26), numbers, HORIZONTAL_ALIGNMENT_LEFT, 199, 24, QUIET)
 		text(Vector2(237, y + 27), line[3], mono, 29, Color(colors[1]), 1642)
 		y += 36
-	draw_line(Vector2(35, 996), Vector2(1885, 996), Color("dacfb4"), 2)
+	if data.part != data.parts:
+		return
+	draw_line(Vector2(35, y + 15), Vector2(1885, y + 15), Color("dacfb4"), 2)
 	var consumers = data.get("consumers", [])
 	var detail = data.context
 	if not consumers.is_empty():
 		detail += "    ·    Package used by " + ", ".join(consumers.slice(0, 3))
 		if consumers.size() > 3:
 			detail += " +%d more" % (consumers.size() - 3)
-	text(Vector2(36, 1036), detail, mono, 27, QUIET, 1848)
+	text(Vector2(36, y + 55), detail, mono, 27, QUIET, 1848)

@@ -24,7 +24,7 @@ Keep the Python files and the `review/` package beside Papertrail.exe. Make sure
 
 1. Select the repository. Papertrail indexes committed Markdown, MDX and package boundaries once. It looks for a matching checkout in the home directory, current directory and sibling directories. Otherwise it reads GitHub. Hover over the repository button for the index revision and counts. Use **View → Refresh repository index** after moving packages.
 2. Open a folder and choose **View diff**. The silver clip opens GitHub. No AI account is needed for the diff.
-3. Pick a component or press **Ctrl+P** to find a file. Double-click a card to focus. The arrow keys move between cards across the whole desk. **F** fits all components. Large reviews expand the virtual desk while keeping the same 14-point print scale. Zoom in to read the code. **Escape** closes the review.
+3. Pick a component or press **Ctrl+P** to find a file. Each file has one continuous sheet sized to its diff. Double-click to read from the top. The arrow keys move between files in path order within each component. **F** fits all components. Large reviews expand the virtual desk while keeping the same 14-point print scale. Zoom in to read the code. **Escape** closes the review.
 4. Open **Local** to revisit saved projects. Projects contain source code. Keep them private.
 
 The file list comes from GitHub, which limits a PR to 3,000 returned files. Papertrail rejects incomplete file lists. A warning marks a missing or incomplete patch, including binary or oversized changes. A package label or dependency is evidence about code ownership and possible use. It does not establish a deployed endpoint.
