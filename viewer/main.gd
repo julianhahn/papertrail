@@ -146,6 +146,7 @@ func choose_repo(idx):
  preferences.save("user://repositories.cfg")
  repo_panel.hide()
  rotations.clear()
+ save_view()
  apply_selection()
 
 func apply_selection(background=false):
@@ -158,11 +159,18 @@ func apply_selection(background=false):
   entries.append(r)
  if library and (not background or (mode!="Local" and previous!=entries)):
   var view=[dist,aim,angle,offset]
+  var previous_cards={}
+  var returning=[]
+  var next={}
   if background:
-   rotations.clear()
+   for row in entries:next[row.url]=true
    for pile in piles:
-    if pile.index!=0:
-     rotations[pile.rows[pile.index].url]=true
+    for card in pile.cards:
+     var url=card.get_meta("url")
+     previous_cards[url]=card.global_transform
+     if not next.has(url):
+      card.reparent(archive,true)
+      returning.append(card)
   show_folders()
   if background:
    dist=view[0]
@@ -170,7 +178,7 @@ func apply_selection(background=false):
    angle=view[2]
    offset=view[3]
    camera()
-   under_mouse(get_viewport().get_mouse_position())
+   move_files(previous_cards,returning)
  if repo_panel.visible:fill_picker(repo_search.text)
 
 const REFRESH_MS=30000
@@ -184,35 +192,79 @@ func refresh_feed():
  refresh_button.disabled=true
  feed.fetch(github,"All")
 
+# A public-only session must never restore a private CLI snapshot.
+func cache_path():
+ var scope="public" if github.session_token!="" else "full"
+ return "user://desk-"+(login_seen+scope).sha256_text()+".json"
+
+func save_view():
+ if login_seen=="":return
+ preferences.set_value(login_seen,"mode",mode)
+ preferences.set_value(login_seen,"authors",by_author)
+ preferences.set_value(login_seen,"tops",rotations.duplicate())
+ preferences.save("user://repositories.cfg")
+
+func save_inventory():
+ if login_seen=="":return
+ var path=cache_path()
+ var f=FileAccess.open(path+".tmp",FileAccess.WRITE)
+ if f==null:return
+ f.store_string(JSON.stringify(inventory))
+ f.flush()
+ var ok=f.get_error()==OK
+ f.close()
+ if not ok or DirAccess.rename_absolute(path+".tmp",path)!=OK:
+  push_warning("Could not save the pull request list")
+
+func restore_inventory():
+ if login_seen=="":return
+ mode=preferences.get_value(login_seen,"mode","All")
+ by_author=preferences.get_value(login_seen,"authors",false)
+ rotations=preferences.get_value(login_seen,"tops",{}).duplicate()
+ if not FileAccess.file_exists(cache_path()):return
+ var rows=JSON.parse_string(FileAccess.get_file_as_string(cache_path()))
+ if not rows is Array:return
+ for row in rows:
+  if not row is Dictionary or not row.get("url","").begins_with("https://github.com/") or not row.has_all(["repository","createdAt","updatedAt","title","number","requested","author","isDraft"]):return
+ inventory=rows
+ inventory.sort_custom(func(a,b):return a.createdAt>b.createdAt)
+ have_results=true
+
 func reset_feed():
  inventory=[]
  entries=[]
  rotations.clear()
  have_results=false
+ by_author=false
+ restore_inventory()
  status="Loading…" if mode!="Local" else ""
  next_refresh=Time.get_ticks_msec()+REFRESH_MS
  refresh_button.disabled=github.account!=""
  feed.fetch(github,"All")
- if library:show_folders()
+ apply_selection()
 
 func select_view(value):
  mode=value
  rotations.clear()
+ save_view()
  apply_selection()
 
 func fetched(items,error):
+ archive.startup_audio=false
  refresh_button.disabled=false
  refresh_button.text="↻" if error=="" else "Retry"
  if error!="":
   status="GitHub unavailable. Retrying automatically."
-  if library:info.text=status
+  if library and mode!="Local":info.text=status
   return
  var background=have_results
  have_results=true
  status=""
  inventory=items
  inventory.sort_custom(func(a,b):return a.createdAt>b.createdAt)
+ save_inventory()
  apply_selection(background)
+ if not background and library and mode!="Local":move_files({},[])
  if library and mode!="Local" and background:
   info.text="  Newest first   /   "+str(entries.size())+" open PRs" if not entries.is_empty() else "  No open PRs visible."
 
@@ -339,7 +391,9 @@ var portraits={}
 func portrait(obj,url):
  if not url.begins_with("https://avatars.githubusercontent.com/"):return
  if not portraits.has(url):
-  var tex=ImageTexture.new()
+  var blank=Image.create(1,1,false,Image.FORMAT_RGBA8)
+  blank.fill(Color.TRANSPARENT)
+  var tex=ImageTexture.create_from_image(blank)
   portraits[url]=tex
   var request=HTTPRequest.new()
   request.timeout=10
@@ -452,7 +506,62 @@ func folder_card(pile,r):
 
 var by_author=false
 var sort_button
+var archive
 var arrangement:Tween
+var in_transit=[]
+
+func fly_pile(t:float,node:Node3D,src:Transform3D,dst:Transform3D):
+ var lift=src.origin+Vector3(0,1.35,0)
+ var glide=dst.origin.lerp(src.origin,.22)
+ glide.y=2.05
+ glide.z=maxf(glide.z,.38)
+ var pose=src.interpolate_with(dst,1.-pow(1.-t,2.))
+ pose.origin=src.origin.bezier_interpolate(lift,glide,dst.origin,t)
+ node.global_transform=pose
+
+func finish_returns():
+ archive.filing=false
+ for card in in_transit:
+  card.hide()
+  card.queue_free()
+ in_transit.clear()
+
+func move_files(previous,returning):
+ in_transit=returning
+ archive.filing=not returning.is_empty()
+ var wait_for_drawer=archive.OPEN_TIME-archive.elapsed
+ arrangement=create_tween().set_parallel().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+ var slot=Transform3D(Basis(Vector3.RIGHT,1.43).scaled(Vector3.ONE*.95),archive.open_slot())
+ for i in returning.size():
+  var card=returning[i]
+  var delay=wait_for_drawer+.24*i/returning.size()
+  arrangement.tween_method(fly_pile.bind(card,slot,card.global_transform),1.,0.,.92).set_delay(delay)
+  arrangement.tween_callback(card.hide).set_delay(delay+.92)
+ for i in piles.size():
+  var pile=piles[i]
+  var delay=wait_for_drawer+.36*i/piles.size()
+  var moving=false
+  for card in pile.cards:
+   var url=card.get_meta("url")
+   var dst=card.global_transform
+   if previous.has(url):
+    var src=previous[url]
+    if not dst.is_equal_approx(src):
+     moving=true
+     card.global_transform=src
+     arrangement.tween_property(card,"global_transform",dst,.56).set_delay(.23 if returning.size() else .0)
+   else:
+    moving=true
+    card.hide()
+    archive.filing=true
+    card.global_transform=slot
+    arrangement.tween_callback(card.show).set_delay(delay)
+    arrangement.tween_method(fly_pile.bind(card,slot,dst),0.,1.,.98).set_delay(delay)
+  if moving:
+   pile.count.hide()
+   arrangement.tween_callback(pile.count.show).set_delay(delay+.98)
+ arrangement.chain().tween_callback(finish_returns)
+
 func sort_piles():
  if arrangement:arrangement.kill()
  var old={}
@@ -460,6 +569,7 @@ func sort_piles():
   for obj in p.cards:old[obj.get_meta("url")]=obj.global_transform
  by_author=not by_author
  rotations.clear()
+ save_view()
  var view=[dist,aim,angle,offset]
  show_folders()
  dist=view[0]
@@ -513,6 +623,7 @@ func cycle(direction):
  p.index=posmod(p.index+direction,p.rows.size())
  for r in p.rows:rotations.erase(r.url)
  if p.index!=0:rotations[p.rows[p.index].url]=true
+ save_view()
  if p.drawn<p.rows.size():
   var old=p.cards.pop_front() if forward else p.cards.pop_back()
   old.hide()
@@ -549,6 +660,7 @@ func pick_action(id):
   missing_overview.popup_centered()
 
 func clear_layout():
+ finish_returns()
  pin_tip.hide()
  if arrangement:arrangement.kill()
  for p in piles:
@@ -616,7 +728,9 @@ func show_folders():
   local_rows.append({"url":url,"title":d.title,"group":d.get("stack_id",url)})
  for obj in content.get_children():obj.queue_free()
  var local_view=mode=="Local" or github.account==""
- var rows=local_rows if local_view else entries
+ var searching=mode!="Local" and (github.state=="checking" or (not local_view and not have_results and status=="Loading…"))
+ archive.visible=not local_view or searching
+ var rows=[] if searching else (local_rows if local_view else entries)
  for name in tabs:
   var active_tab=name==("Local" if local_view else mode)
   chrome_button(tabs[name],active_tab)
@@ -636,7 +750,9 @@ func show_folders():
   groups.append(extra)
  heading.text=("Local" if local_view else mode)+"  ·  "+str(rows.size())
  info.text="  "+("Local projects" if local_view else (view_status if view_status!="" else "Newest first   /   "+str(rows.size())+" open PRs"+("   /   Public access only" if github.session_token!="" else "")))
- help.text="Click to open    /    Scroll to zoom"
+ if have_results and not local_view and status.begins_with("Loading"):info.text="  Showing saved pull requests while GitHub refreshes"
+ if searching:info.text="  Looking for pull requests…"
+ help.text="" if searching else "Click to open    /    Scroll to zoom"
  DisplayServer.window_set_title("Project folders   /   Papertrail")
  var cols=mini(groups.size(),4)
  var num_rows=ceili(mini(groups.size(),12)/4.0)
@@ -669,10 +785,11 @@ func show_folders():
  camera()
 
 func under_mouse(pt):
+ if not in_transit.is_empty():return ""
  pin_tip.hide()
  for pile in piles:
   var card=pile.cards[0]
-  if not card.has_node("GitHubClip"):continue
+  if not card.visible or not card.has_node("GitHubClip"):continue
   var a=cam.unproject_position(card.to_global(Clip.CENTER))
   var radius=maxf(10,a.distance_to(cam.unproject_position(card.to_global(Clip.CENTER+Vector3(Clip.RADIUS,0,0)))))
   if pt.distance_to(a)<=radius:
@@ -709,6 +826,7 @@ func under_mouse(pt):
 func enter_folder(id):
  if not id in projects:return
  clear_layout()
+ archive.hide()
  library=false
  filters.hide()
  heading.show()
@@ -740,8 +858,16 @@ var bottom=HBoxContainer.new()
 func _ready():
  if OS.has_feature("editor"):root=ProjectSettings.globalize_path("res://").path_join("..").simplify_path()
  DisplayServer.window_set_min_size(Vector2i(850,560))
- add_child(load("res://room.glb").instantiate())
+ var room_model=load("res://room.glb").instantiate()
+ add_child(room_model)
+ # Keep the window clear of the archive even in the overhead perspective.
+ for part_mesh in room_model.find_children("*","MeshInstance3D",true,false):
+  if part_mesh.name in ["Side_001","Window_001"] or (part_mesh.name.begins_with("Slats") and part_mesh.global_position.x>9.):
+   part_mesh.global_position.x+=3.8
  add_child(content)
+ archive=preload("res://archive.gd").new()
+ add_child(archive)
+
  add_child(cam)
  cam.current=true
  cam.fov=43
@@ -814,6 +940,7 @@ func _ready():
  spacer(filters)
  handwriting.font_names=["Segoe Print","Comic Sans MS"]
  handwriting.font_weight=700
+ archive.build(self)
  for option in ["All","My PRs","Reviews","Local"]:
   tabs[option]=button(filters,option,select_view.bind(option))
  spacer(filters)
@@ -1096,6 +1223,9 @@ func fit(lean=true):
  offset=0
  aim=Vector3(0,0,.39 if angle>0 else 0)
  dist=max(11.45,16.75/aspect()+1.57)
+ if library and archive.visible:
+  aim.x=1.95
+  dist=maxf(11.9,22.1/aspect()+1.65)
 func aspect():
  var size=get_viewport().get_visible_rect().size
  return size.x/size.y
@@ -1207,6 +1337,8 @@ func _process(delta):
  if pin_tip.visible and (get_viewport().gui_get_hovered_control()!=null or not get_window().has_focus()):
   pin_tip.hide()
   Input.set_default_cursor_shape(Input.CURSOR_ARROW)
+ archive.searching=github.state=="checking" or feed.active!=0 or feed.pending
+ if library and archive.visible and github.state!="checking" and github.account=="" and login_seen=="":show_folders()
  if github.account!=login_seen:
   login_seen=github.account
   restore_repo()
