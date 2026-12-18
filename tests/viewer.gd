@@ -197,6 +197,7 @@ func run():
 		{"revision": "before → after", "head": "after", "base": "before", "warnings": []}, working, null
 	)
 	check(desk.pages.size() == 2 and desk.plates.size() == 1, "single continuous table")
+	check(browser.added.text == "+2" and browser.removed.text == "−0", "PR totals")
 	browser.fill_files("")
 	check(browser.picker.items.item_count == 2, "all files on open")
 	browser.fill_files("FILE1")

@@ -8,6 +8,8 @@ var desk
 var picker = SearchPicker.new()
 var groups = MenuButton.new()
 var files
+var added = Label.new()
+var removed = Label.new()
 var previous
 var next
 var counter = Label.new()
@@ -33,6 +35,11 @@ func install(owner_desk, bar):
 	desk.chrome_popup(groups.get_popup())
 	groups.get_popup().id_pressed.connect(go)
 	files = desk.button(self, "Files", open_files)
+	for label in [added, removed]:
+		add_child(label)
+		label.add_theme_font_size_override("font_size", 14)
+	added.add_theme_color_override("font_color", Color("8bdfaa"))
+	removed.add_theme_color_override("font_color", Color("ff988d"))
 	previous = desk.button(self, "‹", step.bind(-1))
 	previous.tooltip_text = "Previous file  ←"
 	add_child(counter)
@@ -96,6 +103,14 @@ func open(scene, path, prepared):
 			desk.info.text = "Incomplete review. Reopen this PR to rebuild."
 			return
 		table.mount(desk.content, desk.renderer)
+	# Each sheet holds the GitHub totals once, even for multi-strip diffs.
+	var additions = 0
+	var deletions = 0
+	for page in table.pages:
+		additions += int(page.additions)
+		deletions += int(page.deletions)
+	added.text = "+%d" % additions
+	removed.text = "−%d" % deletions
 	desk.pages = table.pages
 	desk.plates = table.boards
 	desk.environment.scale = Vector3(table.scale_factor, 1, table.scale_factor)
