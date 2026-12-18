@@ -1,6 +1,7 @@
 extends Node
 const PAPER = Vector2(0.938, 1.214)
 const LINES = 20
+const MAP_LABEL = Rect2(620, 1436, 380, 72)
 var desk
 var feed = preload("res://folder_details.gd").new()
 var card
@@ -86,6 +87,10 @@ func page(parent, is_left):
  body.add_theme_constant_override("line_spacing", 5)
  body.max_lines_visible = LINES
  var footer = label_at(surface, Rect2(76, 1436, 885, 72), "", 36, ink)
+ if not is_left:
+  var action = label_at(surface, MAP_LABEL, "Open map   →" if desk.mapping.has(row.url) else "Generate map   →", 40, ink)
+  action.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+  footer.size.x = 480
  var m = desk.solid("ffffff")
  m.albedo_texture = surface.get_texture()
  m.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -147,7 +152,10 @@ func paginate(side):
  buttons[3].disabled = side.index + 1 >= side.total
  var count = "%d / %d" %[side.index + 1, side.total]
  buttons[2].text =("PR " if side.left else "Review ") + count
- side.footer.text =("@" +(row.author.login if row.author else "deleted") + "    /    " + row.createdAt.left(10) if side.left else("Open map" if desk.mapping.has(row.url) else "Generate map") + "   →") +("      " + count if side.total > 1 else "")
+ side.footer.text = count if side.total > 1 else ""
+ if side.left:
+  var author = row.author.login if row.author else "deleted"
+  side.footer.text = "@" + author + "    /    " + row.createdAt.left(10) + "      " + side.footer.text
  side.surface.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 func step(index, delta):
@@ -259,7 +267,8 @@ func pointer(e):
  var ray = desk.cam.project_ray_normal(e.position)
  var pos = Plane(Vector3.UP, sheet.global_position.y).intersects_ray(origin, ray)
  var local = sheet.to_local(pos) if pos != null else Vector3.ZERO
- var over = local.x > 0.245 and local.z > 0.38 and local.x < 0.49 and local.z < 0.63
+ var pixel = (Vector2(local.x, local.z) / PAPER + Vector2(0.5, 0.5)) * Vector2(right.surface.size)
+ var over = MAP_LABEL.grow(26).has_point(pixel) or Rect2(990, 1320, 225, 250).has_point(pixel)
  if hot != over:
   hot = over
   desk.create_tween().tween_method(_animate.bind(sheet.material_override,"lift"),sheet.material_override.get_shader_parameter("lift"), 1.0 if hot else 0.0, 0.16)
