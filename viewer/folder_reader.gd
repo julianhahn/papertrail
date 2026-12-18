@@ -1,6 +1,9 @@
 extends Node
 const PAPER = Vector2(0.938, 1.214)
 const LINES = 20
+const PREVIOUS = Rect2(760,1420,92,102)
+const NEXT = Rect2(1050,1420,92,102)
+const CLOSE_LABEL = Rect2(76,1436,330,72)
 const MAP_LABEL = Rect2(620, 1436, 380, 72)
 var desk
 var feed = preload("res://folder_details.gd").new()
@@ -91,7 +94,7 @@ func page(parent, is_left):
   surface.add_child(frame)
   body = preload("res://description.gd").new()
   frame.add_child(body)
-  label_at(surface, Rect2(76,1436,330,72), "←  Close folder", 40, ink)
+  label_at(surface, CLOSE_LABEL, "←  Close folder", 40, ink)
  else:
   body = label_at(surface, Rect2(76, 190, 1048, 1190), "", 39, "242c2d")
   body.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
@@ -99,10 +102,19 @@ func page(parent, is_left):
   body.add_theme_constant_override("line_spacing", 5)
   body.max_lines_visible = LINES
  var footer = label_at(surface, Rect2(76, 1436, 885, 72), "", 36, ink)
+ var prev
+ var next
  if is_left:
-  footer.position.x = 410
-  footer.size.x = 714
-  footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+  prev = label_at(surface, PREVIOUS, "←", 57, ink)
+  next = label_at(surface, NEXT, "→", 57, ink)
+  prev.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+  next.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+  footer.position.x = 852
+  footer.size.x = 198
+  footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+  badge.position.x = 540
+  badge.size.x = 584
+  badge.add_theme_font_size_override("font_size", 32)
  else:
   var action = label_at(surface, MAP_LABEL, "Open map   →" if desk.mapping.has(row.url) else "Generate map   →", 40, ink)
   action.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -151,12 +163,12 @@ void fragment(){
   mat.set_shader_parameter("paper", surface.get_texture())
   node.material_override = mat
   node.extra_cull_margin = 2.0
- return {"paper": node, "surface": surface, "body": body, "head": head, "badge": badge, "footer": footer, "index": 0, "total": 1, "left": is_left }
+ return {"prev":prev, "next":next, "paper": node, "surface": surface, "body": body, "head": head, "badge": badge, "footer": footer, "index": 0, "total": 1, "left": is_left }
 
 func show_text(side, text):
  if side.left:
   side.index = 0
-  side.total = side.body.render(text)
+  side.total = side.body.render(text, row.repository.nameWithOwner)
   paginate(side)
   return
  side.body.lines_skipped = 0
@@ -177,7 +189,9 @@ func paginate(side):
  side.footer.text = count if side.total > 1 else ""
  if side.left:
   var author = row.author.login if row.author else "deleted"
-  side.footer.text = "@" + author + "    /    " + row.createdAt.left(10) + "      " + side.footer.text
+  side.badge.text = "@" + author + "    /    " + row.createdAt.left(10)
+  side.prev.visible = side.index > 0
+  side.next.visible = side.index + 1 < side.total
  side.surface.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 func step(index, delta):
@@ -299,11 +313,16 @@ func pointer(e):
  var hit = Plane(paper.global_basis.y.normalized(), paper.global_position).intersects_ray(origin, ray)
  if target == "" and hit != null:
   var point = paper.to_local(hit)
-  if abs(point.x) <= 0.5 and abs(point.z) <= 0.64: target = "close"
+  var coord = (Vector2(point.x, point.z) / PAPER + Vector2(0.5, 0.5)) * Vector2(left.surface.size)
+  if CLOSE_LABEL.grow(20).has_point(coord): target = "close"
+  elif left.prev.visible and PREVIOUS.grow(20).has_point(coord): target = "prev"
+  elif left.next.visible and NEXT.grow(20).has_point(coord): target = "next"
+  else: target = left.body.link_at(coord)
  Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if target else Input.CURSOR_ARROW)
- hint.visible = target in ["clip","page"]
+ hint.visible = target not in ["","close","prev","next"]
  if hint.visible:
   if target == "clip": hint.text = "Open on GitHub"
+  elif target != "page": hint.text = target.left(100)
   elif desk.mapping.has(row.url): hint.text = "Open saved map and chat"
   else: hint.text = "Send PR and diff to " + desk.agent_panel.provider + " to create map"
   hint.reset_size()
@@ -312,19 +331,17 @@ func pointer(e):
   if e.pressed:
    down = e.position
    pressed = "" if e.double_click else target
-   if target == "close": return false
   elif pressed:
    var action = pressed
    pressed = ""
-   if action == "close":
-    desk.drag = false
-    if target == action and down.distance_to(e.position) < 5: close()
-    return true
-   if action == target:
+   if action == target and down.distance_to(e.position) < 5:
     if action == "clip": desk.pick_action("@clip:" + row.url)
-    else: turn()
+    elif action == "close": close()
+    elif action in ["prev","next"]: step(0,1 if action == "next" else -1)
+    elif action == "page": turn()
+    else: OS.shell_open(action)
    return true
-  return target in ["clip","page"]
+  return pressed != ""
  return false
 
 func turn():

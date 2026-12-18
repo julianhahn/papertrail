@@ -1,20 +1,25 @@
 extends RichTextLabel
 
 const HEIGHT = 1180
+var repo_url = ""
+var hovered = ""
 var starts = [0]
 var inline = RegEx.new()
 var tags = RegEx.new()
 var mono = SystemFont.new()
 
 func _ready():
+ get_viewport().notify_mouse_entered()
  scroll_active = false
+ meta_hover_started.connect(func(url): hovered = url)
+ meta_hover_ended.connect(func(_url): hovered = "")
  size = Vector2(1048, HEIGHT)
  mono.font_names = PackedStringArray(["Consolas", "Menlo", "DejaVu Sans Mono"])
  add_theme_color_override("default_color", Color("242c2d"))
  add_theme_font_size_override("normal_font_size", 37)
  add_theme_font_size_override("bold_font_size", 37)
  tags.compile(r'(?i)<img\b[^>]*?\balt="([^"]*)"[^>]*>|</?[a-z][a-z0-9-]*(?:\s[^>]*)?/?>')
- inline.compile(r"`([^`]+)`|\*\*(.+?)\*\*|!?\[([^]]*)\]\(([^)]+)\)|\b[A-Z]{2}-\d+\b|#\d+")
+ inline.compile(r"`([^`]+)`|\*\*(.+?)\*\*|!?\[([^]]*)\]\(([^)]+)\)|https?://[^\s<>]+|#\d+")
 
 func prose(line):
  var start = 0
@@ -30,12 +35,32 @@ func prose(line):
    push_bold()
    add_text(token.get_string(2))
   else:
-   push_color(Color("14618a"))
-   add_text(token.get_string(3) if token.get_start(3) >= 0 else token.get_string())
+   var url = token.get_string(4) if token.get_start(4) >= 0 else token.get_string()
+   var caption = token.get_string(3) if token.get_start(3) >= 0 else url
+   if url.begins_with("#") and url.substr(1).is_valid_int():
+    url = repo_url + "/issues/" + url.substr(1)
+   if url.begins_with("https://") or url.begins_with("http://"):
+    push_meta(url)
+    push_color(Color("14618a"))
+    add_text(caption)
+    pop()
+   else:
+    add_text(caption)
+    continue
   pop()
  add_text(line.substr(start))
 
-func render(markdown):
+func link_at(pixel):
+ if not get_parent().get_rect().has_point(pixel): return ""
+ var motion = InputEventMouseMotion.new()
+ motion.position = pixel
+ motion.global_position = pixel
+ get_viewport().push_input(motion, true)
+ return hovered
+
+func render(markdown, repo):
+ hovered = ""
+ repo_url = "https://github.com/" + repo
  clear()
  starts = [0]
  var code = false
@@ -85,5 +110,6 @@ func render(markdown):
  return starts.size()
 
 func show_page(index):
+ hovered = ""
  position.y = -starts[index]
  get_parent().size.y = starts[index+1] - starts[index] if index+1 < starts.size() else HEIGHT
