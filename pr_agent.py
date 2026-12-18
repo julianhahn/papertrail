@@ -300,7 +300,13 @@ def perform(req, folder, progress, factory=Agent):
         existing = desk.P / project_id / "overview.json"
         if existing.exists() and desk.read(existing).get("pull_url") != req["url"]:
             raise RuntimeError("The destination belongs to another overview.")
-        desk.build(project_id, data)
+        def page_ready(version, boards, pages, total):
+            save(req["_preview"], {
+                "project": project_id, "version": version, "boards": boards,
+                "pages": pages, "total": total,
+            })
+
+        desk.build(project_id, data, page_ready if "_preview" in req else None)
     if partial:
         answer = (
             "Partial diff. Some files or lines were unavailable or exceeded the context limit.\n\n"
@@ -328,6 +334,7 @@ def run(job):
             (folder / "session.json").unlink(missing_ok=True)
             (folder / "history.json").unlink(missing_ok=True)
             return {}
+        req["_preview"] = job / "preview.json"
         result = perform(
             req, folder, lambda text: save(job / "progress.json", {"text": text})
         )

@@ -460,6 +460,7 @@ var handwriting=SystemFont.new()
 var kraft=[preload("res://kraft0.jpg"),preload("res://kraft1.jpg"),preload("res://kraft2.jpg"),preload("res://kraft3.jpg")]
 const Clip=preload("res://github_clip.gd")
 var pin_tip=Label.new()
+var flow=preload("res://desk_flow.gd").new()
 var reader=preload("res://folder_reader.gd").new()
 var agent_panel=preload("res://agent_panel.gd").new()
 func folder_card(pile,r):
@@ -733,6 +734,7 @@ func trace_to(n):
    camera()
    return
 func show_folders():
+ flow.reset(flow.State.OVERVIEW)
  trace=[]
  trace_reset()
  clear_layout()
@@ -865,11 +867,15 @@ func under_mouse(pt):
  for a in actions:a.node.hide()
  return ""
 func close_folder():
- if reader.card:reader.close()
+ if flow.active():
+  agent_panel.hide()
+  show_folders()
+ elif reader.card:reader.close()
  else:show_folders()
 
-func enter_folder(id):
+func enter_folder(id,prepared=null):
  if not id in projects:return
+ flow.reset(flow.State.MAP)
  clear_layout()
  archive.hide()
  library=false
@@ -881,7 +887,7 @@ func enter_folder(id):
  Input.set_default_cursor_shape(Input.CURSOR_ARROW)
  back.show()
  help.text="Drag to pan    /    Scroll to zoom    /    Double-click a sheet"
- load_project(id,true)
+ load_project(id,true,prepared)
  agent_panel.context(pr_url)
  camera()
 
@@ -1039,6 +1045,8 @@ func _ready():
  info.add_theme_font_size_override("font_size",14)
  bottom.add_child(info)
  add_child(reader)
+ flow.desk=self
+ add_child(flow)
  reader.install(self,layer)
  help.text="Drag to pan    /    Scroll to zoom    /    Double-click a sheet"
  help.clip_text=true
@@ -1100,17 +1108,20 @@ func poll():
  if key!=fingerprint or not library:
   fingerprint=key
   show_folders()
-func load_project(id,reset):
+func load_project(id,reset,prepared=null):
  var path=root.path_join("projects/"+id)
  var d=read_json(path.path_join("scene.json"))
  if not d.has("version") or (current==id and version==d.version):return
+ var reuse=prepared!=null and prepared.get_meta("version")==d.version
  var textures=[]
- for p in d.pages:
-  var img=Image.load_from_file(path.path_join(d.version+"/"+p.id+".png"))
-  if img==null:return
-  img.generate_mipmaps()
-  textures.append(ImageTexture.create_from_image(img))
- for o in content.get_children():o.queue_free()
+ if not reuse:
+  for p in d.pages:
+   var img=Image.load_from_file(path.path_join(d.version+"/"+p.id+".png"))
+   if img==null:return
+   img.generate_mipmaps()
+   textures.append(ImageTexture.create_from_image(img))
+ for o in content.get_children():
+  if not reuse or o!=prepared:o.queue_free()
  current=id
  version=d.version
  pages=d.pages
@@ -1123,27 +1134,11 @@ func load_project(id,reset):
  plates=d.get("boards",[])
  if plates.is_empty():overview_info="  "+d.revision+"   /   Red = direct call"
  info.text=overview_info
- for plate in plates:
-  var img=Image.load_from_file(path.path_join(d.version+"/"+plate.texture))
-  img.generate_mipmaps()
-  var boardmat=solid("ffffff")
-  boardmat.albedo_texture=ImageTexture.create_from_image(img)
-  boardmat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-  box(Vector3(plate.x,.023,plate.z),Vector3(plate.w,.034,plate.h),solid("91643d"))
-  var surface=PlaneMesh.new()
-  surface.size=Vector2(plate.w,plate.h)
-  instance(surface,boardmat,Vector3(plate.x,.042,plate.z))
+ if not reuse:draw_boards(plates,path.path_join(d.version),content)
  var anchors={}
  for i in pages.size():
   var p=pages[i]
-  box(Vector3(p.x,0.056,p.z),Vector3(p.w,0.026,p.h),paper)
-  var mesh=PlaneMesh.new()
-  mesh.size=Vector2(p.w,p.h)
-  var m=StandardMaterial3D.new()
-  m.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-  m.albedo_texture=textures[i]
-  m.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-  instance(mesh,m,Vector3(p.x,.07,p.z))
+  if not reuse:draw_page(p,textures[i],content)
   for key in p.anchors:anchors[key]=Vector3(p.x,p.w*.5,p.z+(p.anchors[key]-.5)*p.h)
  pin_sites.clear()
  for edge in d.calls:
@@ -1155,6 +1150,35 @@ func load_project(id,reset):
   link(a,b,edge.get("label",""))
  if reset:fit()
  ack()
+func draw_boards(boards,path,parent):
+ var first=content.get_child_count()
+ for plate in boards:
+  var img=Image.load_from_file(path.path_join(plate.texture))
+  img.generate_mipmaps()
+  var boardmat=solid("ffffff")
+  boardmat.albedo_texture=ImageTexture.create_from_image(img)
+  boardmat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+  box(Vector3(plate.x,.023,plate.z),Vector3(plate.w,.034,plate.h),solid("91643d"))
+  var surface=PlaneMesh.new()
+  surface.size=Vector2(plate.w,plate.h)
+  instance(surface,boardmat,Vector3(plate.x,.042,plate.z))
+ if parent!=content:
+  for child in content.get_children().slice(first):child.reparent(parent,false)
+
+func draw_page(p,texture,parent):
+ var node=Node3D.new()
+ parent.add_child(node)
+ node.position=Vector3(p.x,0,p.z)
+ box(Vector3(0,0.056,0),Vector3(p.w,0.026,p.h),paper).reparent(node,false)
+ var mesh=PlaneMesh.new()
+ mesh.size=Vector2(p.w,p.h)
+ var m=StandardMaterial3D.new()
+ m.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+ m.albedo_texture=texture
+ m.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+ instance(mesh,m,Vector3(0,.07,0)).reparent(node,false)
+ return node
+
 func ack():
  var state=FileAccess.open(root.path_join("active.json"),FileAccess.WRITE)
  if state:state.store_string(JSON.stringify({"project":current,"version":version,"pages":pages.size(),"nonce":nonce}))
@@ -1316,6 +1340,7 @@ func camera():
  var scale_factor=clampf(sqrt(8500000.0/(res.x*res.y)),1.0,2.0) if angle==0.0 else 1.0
  if not is_equal_approx(vp.scaling_3d_scale,scale_factor):vp.scaling_3d_scale=scale_factor
  var aside=agent_panel.size.x+24. if agent_panel.visible and not library else 0.
+ aside*=flow.panel_weight
  var distance=dist*maxf(1.,res.x/(res.x-aside)*.87) if aside else dist
  cam.position=aim+Vector3(sin(offset)*sin(angle),cos(angle),cos(offset)*sin(angle))*distance
  cam.h_offset=distance*tan(deg_to_rad(cam.fov*.5))*aside/res.y
@@ -1345,6 +1370,9 @@ var pressed_note=""
 func _unhandled_input(e):
  if agent_panel.visible and e is InputEventKey:
   if e.pressed and e.keycode==KEY_ESCAPE:agent_panel.hide()
+  return
+ if flow.active():
+  if e is InputEventKey and e.pressed and e.keycode==KEY_ESCAPE:close_folder()
   return
  if reader.pointer(e):return
  if not library and e is InputEventMouseButton and e.button_index==1:
@@ -1404,7 +1432,8 @@ func _process(delta):
  archive.searching=github.state=="checking" or feed.active!=0 or feed.pending
  if library and archive.visible and github.state!="checking" and github.account=="" and login_seen=="":show_folders()
  if github.account!=login_seen:
-  if reader.card:reader.close(true)
+  if flow.active():show_folders()
+  elif reader.card:reader.close(true)
   login_seen=github.account
   restore_repo()
   reset_feed()

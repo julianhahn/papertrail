@@ -15,11 +15,11 @@ var right
 var sheet
 var motion
 var overview
-var closing = false
+enum Cover { CLOSED, OPENING, OPEN, TURNING, CLOSING }
+var cover = Cover.CLOSED
 var hot = false
 var pressed = ""
 var down = Vector2.ZERO
-var turning = false
 var hint = Label.new()
 var controls = HBoxContainer.new()
 var page_buttons =[]
@@ -48,7 +48,7 @@ func install(d, layer):
  desk.button(controls, "↻", reload_details).tooltip_text = "Refresh PR details"
 
 func reload_details():
- if card and not turning:
+ if cover in [Cover.OPENING, Cover.OPEN]:
   right.badge.text = ""
   show_text(left, "Loading description…")
   show_text(right, "Checking GitHub…")
@@ -134,6 +134,7 @@ func page(parent, is_left):
 shader_type spatial;
 render_mode unshaded,cull_disabled;
 uniform sampler2D paper:source_color;
+uniform bool working=false;
 uniform float lift=0.;
 uniform float flip=0.;
 varying float curl;
@@ -152,6 +153,10 @@ void vertex(){
 }
 void fragment(){
  vec3 face=texture(paper,UV).rgb;
+ if(working){
+  float mark=step(.12,UV.x)*step(UV.x,.78+.08*sin(floor(UV.y*20.)))*step(.18,UV.y)*step(UV.y,.88)*step(.86,fract(UV.y*20.));
+  face=mix(vec3(.99,.93,.79),vec3(.54,.55,.49),mark);
+ }
  ALBEDO=(FRONT_FACING?face:vec3(.87,.75,.49))*(1.-.25*sin(curl*3.14));
 }
 """
@@ -229,6 +234,8 @@ func display(threads, error):
  show_text(right, "\n".join(lines))
 
 func open(pile):
+ desk.flow.reset(desk.flow.State.READING)
+ cover = Cover.OPENING
  if desk.arrangement and desk.arrangement.is_running(): desk.arrangement.custom_step(2.0)
  desk.settle_pile(pile)
  row = pile.rows[pile.index]
@@ -268,6 +275,7 @@ func open(pile):
  motion.tween_property(desk, "dist", distance(), 0.75)
  motion.tween_property(desk, "angle", 0.16, 0.75)
  motion.tween_property(desk, "offset", card.global_rotation.y, 0.75)
+ motion.chain().tween_callback(func():cover = Cover.OPEN)
 
 func center():
  return card.to_global(Vector3(- 0.48, 0.08, - 0.028))
@@ -276,9 +284,9 @@ func distance():
  return card.global_basis.x.length() * maxf(2.28, 2.95 / desk.aspect())
 
 func close(immediate = false):
- if not card or (closing and not immediate): return
+ if not card or (cover == Cover.CLOSING and not immediate): return
  if motion: motion.kill()
- closing = true
+ cover = Cover.CLOSING
  hint.hide()
  controls.hide()
  Input.set_default_cursor_shape(Input.CURSOR_ARROW)
@@ -290,6 +298,7 @@ func close(immediate = false):
  motion.tween_callback(finish_close)
 
 func finish_close():
+ desk.flow.reset(desk.flow.State.OVERVIEW)
  motion = null
  hinge.rotation.z = 0.0
  left.paper.get_parent().queue_free()
@@ -307,7 +316,7 @@ func finish_close():
  clear()
 
 func clear():
- closing = false
+ cover = Cover.CLOSED
  if motion: motion.kill()
  feed.dismiss()
  card = null
@@ -315,12 +324,11 @@ func clear():
  controls.hide()
  hot = false
  pressed = ""
- turning = false
  Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 
 func pointer(e):
- if closing: return e is InputEventMouse
- if not card or not e is InputEventMouse or turning or desk.agent_panel.visible: return false
+ if cover == Cover.CLOSING: return e is InputEventMouse
+ if not card or not e is InputEventMouse or cover != Cover.OPEN or desk.agent_panel.visible: return false
  var origin = desk.cam.project_ray_origin(e.position)
  var ray = desk.cam.project_ray_normal(e.position)
  var pos = Plane(Vector3.UP, sheet.global_position.y).intersects_ray(origin, ray)
@@ -367,7 +375,7 @@ func pointer(e):
  return false
 
 func turn():
- turning = true
+ cover = Cover.TURNING
  hint.hide()
  Input.set_default_cursor_shape(Input.CURSOR_ARROW)
  if motion: motion.kill()
@@ -376,17 +384,7 @@ func turn():
  motion.tween_callback(begin_map)
 
 func begin_map():
- var url = row.url
- if desk.mapping.has(url):
-  desk.enter_folder(desk.mapping[url])
-  desk.agent_panel.open_pr(url)
- else:
-  turning = false
-  sheet.material_override.set_shader_parameter("flip", 0.0)
-  sheet.material_override.set_shader_parameter("lift", 0.0)
-  hot = false
-  desk.agent_panel.open_pr(url)
-  desk.agent_panel.generate_when_ready()
+ desk.flow.begin()
 
 func _animate(value, mat, key):
  mat.set_shader_parameter(key, value)

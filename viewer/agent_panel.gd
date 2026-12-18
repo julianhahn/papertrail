@@ -221,6 +221,7 @@ func generate_when_ready():
    await get_tree().process_frame
    continue
   if not build.disabled:submit(true)
+  if job=="" and desk.flow.active():desk.flow.failed()
   return
 
 func submit(render,forget=false):
@@ -267,6 +268,8 @@ func _process(delta):
  timer=0
  var progress=desk.read_json(job+"/progress.json")
  if progress.has("text"):status.text=progress.text
+ if desk.flow.active() and FileAccess.file_exists(job+"/preview.json"):
+  desk.flow.receive(desk.read_json(job+"/preview.json"))
  if FileAccess.file_exists(job+"/result.json"):
   finish(desk.read_json(job+"/result.json"))
  elif not OS.is_process_running(pid):
@@ -274,23 +277,27 @@ func _process(delta):
 
 func finish(result):
  var previous=job.get_base_dir()
- for file in ["request.json","progress.json","result.json"]:
+ for file in ["request.json","progress.json","result.json","preview.json"]:
   DirAccess.remove_absolute(ProjectSettings.globalize_path(job.path_join(file)))
  DirAccess.remove_absolute(ProjectSettings.globalize_path(job))
  job=""
  if account!=desk.login_seen or previous!=folder():return
  refresh()
  if result.has("error"):
+  if desk.flow.active():desk.flow.failed()
   status.text=result.error
   if "Authentication required" in result.error:
    status.text+=" Sign in with Claude Code or Codex, then retry."
    check_login()
   return
  question.clear()
- if result.get("project","")!="" and visible:
+ if result.get("project","")!="" and (visible or desk.flow.active()):
   var id=result.project
   desk.poll()
   desk.mapping[url]=id
+  if desk.flow.active():
+   desk.flow.complete(id)
+   return
   desk.enter_folder(id)
   show()
   refresh()

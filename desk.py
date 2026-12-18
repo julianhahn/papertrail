@@ -150,6 +150,7 @@ def sheet(p,index,w,h,path,ppu=0):
   return yy,anchors
  if ppu:
   H=math.ceil(layout(32)[0]+25)
+  if path is None:return {},H/ppu
   canvas=Image.new('RGB',(W,H),'#fff8e9')
   canvas.paste(img,(0,0))
   draw=ImageDraw.Draw(canvas)
@@ -167,13 +168,22 @@ def slug(s):
 def read(path):return json.loads(Path(path).read_text(encoding='utf-8-sig'))
 def save(path,data):
  tmp=path.with_suffix('.tmp');tmp.write_text(json.dumps(data,indent=2,ensure_ascii=False),encoding='utf8');os.replace(tmp,path)
-def build(name,d):
+def build(name,d,on_page=None):
  check(d);folder=P/slug(name);folder.mkdir(parents=True,exist_ok=True)
  rev=uuid.uuid4().hex;work=folder/rev;work.mkdir()
  try:
   plates=[]
   if d.get('environments'):
-   pages,plates=boards.layout(d,work,sheet)
+   # A card needs its final desk coordinates before it can leave the folder.
+   pending={}
+   def measure(page,index,w,h,path,ppu):
+    pending[page['id']]=(page,index,w,h,path,ppu)
+    return sheet(page,index,w,h,None,ppu)
+   pages,plates=boards.layout(d,work,measure if on_page else sheet)
+   for i,card in enumerate(pages):
+    if on_page:
+     card['anchors'],_=sheet(*pending[card['id']])
+     on_page(rev,plates,pages[:i+1],len(pages))
   else:
    cols=sorted(set(p['column'] for p in d['pages']));stride=11.15/len(cols);w=min(7.6,stride-.73)
    pages=[]
@@ -185,6 +195,7 @@ def build(name,d):
     x=(cols.index(p['column'])-(len(cols)-1)/2)*stride
     anchors=sheet(p,i,w,h,work/(p['id']+'.png'))
     pages.append(dict(id=p['id'],title=p['title'],x=x,z=z,w=w,h=h,anchors=anchors))
+    if on_page:on_page(rev,plates,pages,len(d['pages']))
   from folders import cover
   cover(name,d,work/'cover.jpg')
   save(work/'overview.json',d)

@@ -163,7 +163,14 @@ class TestPR(unittest.TestCase):
                 "question": "Explain",
                 "build": True,
             }
+            req["_preview"] = folder / "preview.json"
             result = pr_agent.perform(req, folder, lambda text: None, fake_agent)
+            preview = desk.read(req["_preview"])
+            scene = desk.read(folder / result["project"] / "scene.json")
+            self.assertEqual(preview["version"], scene["version"])
+            self.assertEqual(preview["total"], len(scene["pages"]))
+            for page, final in zip(preview["pages"], scene["pages"], strict=True):
+                self.assertEqual(page, {k: v for k, v in final.items() if k != "links"})
             project = desk.read(folder / result["project"] / "overview.json")
             self.assertEqual(
                 project["pages"][0]["excerpts"][0]["lines"][-1], "write(id)"
