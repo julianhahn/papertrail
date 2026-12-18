@@ -199,6 +199,21 @@ class PatchTests(unittest.TestCase):
             next(iter(lines({"status": "renamed", "changes": 0})))[2], "info"
         )
 
+    def test_printed_totals_count_numbered_changes_across_spreads(self):
+        file = change(count=57)
+        file["patch"] = file["patch"].replace("+row", "+" + "x" * COLUMNS + " row")
+        pages = [
+            page for spread in layout([file], example()) for page in spread["pages"]
+        ]
+        self.assertGreater(len(pages), PER_SPREAD)
+        numbered = [
+            int(new)
+            for page in pages
+            for _, new, kind, _ in page["rows"]
+            if kind == "add" and new
+        ]
+        self.assertEqual(numbered, list(range(1, 58)))
+
     def test_wrapping_preserves_contents_and_numbers_once(self):
         text = "+" + "x" * COLUMNS * 2
         rows = list(wrap([("", "12", "add", text)]))

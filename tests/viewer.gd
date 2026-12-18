@@ -28,6 +28,9 @@ class Desk:
 		add_child(bar)
 		browser.install(self, bar)
 
+	func chrome_popup(_menu):
+		pass
+
 	func chrome_button(_item):
 		pass
 
@@ -167,6 +170,7 @@ func run():
 	browser.open(
 		{"revision": "before → after", "head": "after", "base": "before", "warnings": []}, working, null
 	)
+	check(browser.groups.get_popup().is_item_checked(0), "currently displayed component is marked")
 	browser.fill_files("")
 	check(browser.picker.items.item_count == 2, "all files on open")
 	browser.fill_files("FILE1")

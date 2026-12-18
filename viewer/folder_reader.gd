@@ -453,6 +453,8 @@ func pointer(e):
 
 
 func turn():
+	if cover != Cover.OPEN or not is_instance_valid(sheet):
+		return
 	cover = Cover.TURNING
 	hint.hide()
 	Input.set_default_cursor_shape(Input.CURSOR_ARROW)

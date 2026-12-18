@@ -56,6 +56,26 @@ func spacer(row):
 	row.add_child(space)
 
 
+func configure_status_label(label):
+	label.clip_text = true
+	label.mouse_filter = Control.MOUSE_FILTER_PASS
+	label.draw.connect(
+		func():
+			if not browser.visible or browser.focused_slot < 0:
+				label.tooltip_text = label.text
+	)
+
+
+func chrome_popup(menu):
+	menu.add_theme_stylebox_override("panel", style("14272e", 9))
+	menu.add_theme_stylebox_override("hover", style("284740", 5))
+	menu.add_theme_color_override("font_color", Color("e7edeb"))
+	menu.add_theme_color_override("font_hover_color", Color("f6dfaa"))
+	menu.add_theme_constant_override("v_separation", 15)
+	menu.add_theme_constant_override("h_separation", 10)
+	menu.add_theme_font_size_override("font_size", 15)
+
+
 func chrome_button(bt, active = false):
 	bt.add_theme_font_size_override("font_size", 14)
 	bt.add_theme_color_override("font_color", Color("172d2c" if active else "e3e5dc"))
@@ -808,14 +828,13 @@ func setup_overview(layer):
 	trace_prev = button(bar, "<", func(): trace_to(step_index - 1))
 	trace_btn = button(bar, "Follow write", func(): trace_to(step_index + 1))
 	trace_reset()
-	heading.clip_text = true
-	heading.draw.connect(func(): heading.tooltip_text = heading.text)
+	configure_status_label(heading)
 	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.add_child(heading)
 	browser.install(self, bar)
 	reviews.desk = self
 	add_child(reviews)
-	flow.install(self,bar)
+	flow.install(self, bar)
 	reviews.index_changed.connect(
 		func(repo):
 			if repo_button and repo == selected_repo:
@@ -840,6 +859,7 @@ func setup_overview(layer):
 	bar.add_child(view)
 	chrome_button(view)
 	var menu = view.get_popup()
+	chrome_popup(menu)
 	for item in ["Fit to desk     F", "Overhead", "Room", "Open project files", "Refresh repository index"]:
 		menu.add_item(item)
 	menu.about_to_popup.connect(
@@ -878,8 +898,7 @@ func setup_overview(layer):
 
 func setup_footer(layer):
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	info.clip_text = true
-	info.draw.connect(func(): info.tooltip_text = info.text)
+	configure_status_label(info)
 	info.add_theme_font_size_override("font_size", 14)
 	bottom.add_child(info)
 	add_child(reader)

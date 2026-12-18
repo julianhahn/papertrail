@@ -27,6 +27,7 @@ func install(owner_desk, bar):
 	desk.chrome_button(groups)
 	groups.clip_text = true
 	groups.custom_minimum_size.x = 152
+	desk.chrome_popup(groups.get_popup())
 	groups.get_popup().id_pressed.connect(go)
 	files = desk.button(self, "Files", open_files)
 	previous = desk.button(self, "‹", step.bind(-1))
@@ -75,7 +76,7 @@ func open(scene, path, prepared):
 	for i in index.spreads.size():
 		var item = index.spreads[i]
 		if item.part == 1:
-			popup.add_item("%s   ·   %d" % [item.group, item.files], i)
+			popup.add_radio_check_item("%s    ·    %d" % [item.group, item.files], i)
 	show()
 	go(0, prepared)
 
@@ -120,9 +121,12 @@ func highlight(slot):
 		return
 	var page = desk.pages[slot]
 	desk.heading.text = page.title
-	desk.info.text = "  " + page.context + "    /    Matched " + page.evidence + " @ " + profile_revision
+	var folder = page.get("root", "").trim_suffix("/")
+	desk.info.text = "  " + folder.get_file() + "    /    " + page.context
+	desk.info.tooltip_text = "Matched " + page.evidence + " @ " + profile_revision
 	if not page.get("consumers", []).is_empty():
-		desk.info.text += "    /    Package used by " + ", ".join(page.consumers)
+		desk.info.tooltip_text += "\nPackage used by " + ", ".join(page.consumers)
+	desk.heading.tooltip_text = page.path
 
 
 func step(direction):
@@ -151,6 +155,9 @@ func go(number, prepared = null):
 		desk.info.text = "Could not display this spread."
 		return false
 	var item = index.spreads[number]
+	var menu = groups.get_popup()
+	for i in menu.item_count:
+		menu.set_item_checked(i, menu.get_item_id(i) == number - int(item.part) + 1)
 	groups.text = item.group + "  ▾"
 	groups.tooltip_text = item.group + "   /   " + str(int(item.files)) + " files"
 	counter.text = "%d / %d" % [number + 1, index.spreads.size()]
