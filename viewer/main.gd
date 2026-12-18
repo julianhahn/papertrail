@@ -1394,7 +1394,7 @@ func _process(delta):
  archive.searching=github.state=="checking" or feed.active!=0 or feed.pending
  if library and archive.visible and github.state!="checking" and github.account=="" and login_seen=="":show_folders()
  if github.account!=login_seen:
-  if reader.card:reader.close()
+  if reader.card:reader.close(true)
   login_seen=github.account
   restore_repo()
   reset_feed()

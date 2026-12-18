@@ -14,7 +14,8 @@ var left
 var right
 var sheet
 var motion
-var view
+var overview
+var closing = false
 var hot = false
 var pressed = ""
 var down = Vector2.ZERO
@@ -232,7 +233,7 @@ func open(pile):
  desk.settle_pile(pile)
  row = pile.rows[pile.index]
  card = pile.cards[0]
- view =[desk.aim, desk.angle, desk.dist, desk.offset]
+ overview = {"count":pile.count, "info":desk.info.text, "title":desk.heading.text, "archive":desk.archive.visible}
  desk.library = false
  desk.filters.hide()
  desk.heading.show()
@@ -274,19 +275,39 @@ func center():
 func distance():
  return card.global_basis.x.length() * maxf(2.28, 2.95 / desk.aspect())
 
-func close():
- if not card: return
+func close(immediate = false):
+ if not card or (closing and not immediate): return
  if motion: motion.kill()
- var restore = view
+ closing = true
+ hint.hide()
+ controls.hide()
+ Input.set_default_cursor_shape(Input.CURSOR_ARROW)
+ if immediate:
+  finish_close()
+  return
+ motion = desk.create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+ motion.tween_property(hinge, "rotation:z", 0.0, 0.48)
+ motion.tween_callback(finish_close)
+
+func finish_close():
+ motion = null
+ hinge.rotation.z = 0.0
+ left.paper.get_parent().queue_free()
+ right.paper.get_parent().queue_free()
+ overview.count.show()
+ desk.hover = -1
+ desk.library = true
+ desk.agent_panel.context("")
+ desk.filters.show()
+ desk.heading.hide()
+ desk.back.hide()
+ desk.archive.visible = overview.archive
+ desk.info.text = overview.info
+ desk.heading.text = overview.title
  clear()
- desk.show_folders()
- desk.aim = restore[0]
- desk.angle = restore[1]
- desk.dist = restore[2]
- desk.offset = restore[3]
- desk.camera()
 
 func clear():
+ closing = false
  if motion: motion.kill()
  feed.dismiss()
  card = null
@@ -298,6 +319,7 @@ func clear():
  Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 
 func pointer(e):
+ if closing: return e is InputEventMouse
  if not card or not e is InputEventMouse or turning or desk.agent_panel.visible: return false
  var origin = desk.cam.project_ray_origin(e.position)
  var ray = desk.cam.project_ray_normal(e.position)
