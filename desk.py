@@ -22,11 +22,16 @@ schema=obj(title=string(68),revision=string(64),pages=arr(page,18),calls=arr(lin
 import boards
 env=obj(id=ident,title=string(50),kind=dict(enum=boards.KINDS),host=string(74),entry=string(85),column=dict(type='integer',minimum=1,maximum=3))
 env['properties']['column']['minimum']=0
+sticky=obj(author=string(50),summary=string(200),url=dict(type='string',pattern=r'^https://github[.]com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/pull/[0-9]+#(discussion_r|issuecomment-|pullrequestreview-)[0-9]+$'))
+sticky['properties']['anchor']=anchor
+page['properties']['comments']=arr(sticky,20,0)
 page['properties']['phase']=dict(enum=['before','after'])
 excerpt['properties']['highlight']=arr(num,36)
 schema['properties']['environments']=arr(env,6)
 page['properties']['environment']=ident
 link['properties'].update(kind=dict(enum=list(boards.LINKS)),label=string(30))
+schema['properties']['pull_url']=dict(type='string',pattern=r'^https://github[.]com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/pull/[0-9]+$')
+schema['properties']['stack_id']=ident
 schema['properties']['trace']=arr(ident,18,0)
 schema['$schema']='http://json-schema.org/draft-07/schema#'
 def check(d):
@@ -51,6 +56,11 @@ def check(d):
    get_lexer_by_name(e['language'])
    for i,line in enumerate(e['lines'],e['start']):
     refs[e['id'],i]=line.strip()
+ for p in d['pages']:
+  for note in p.get('comments',[]):
+   a=note.get('anchor')
+   if a and (not refs.get((a['excerpt'],a['line'])) or not any(e['id']==a['excerpt'] for e in p['excerpts'])):
+    raise ValueError('Comment outside its page: '+note['url'])
  for c in d['calls']:
   pair=tuple((c[k]['excerpt'],c[k]['line']) for k in ['source','target'])
   if pair in edges or pair[0]==pair[1] or not all(refs.get(x) for x in pair):raise ValueError('Duplicate, self or missing connection '+str(pair))
@@ -82,6 +92,29 @@ def sheet(p,index,w,h,path,ppu=0):
   header+=12
  def layout(size,paint=False):
   f=font('consolab',size);cw=f.getlength('M');cap=int((W-254)/cw);yy=header; anchors={}
+  def notes(y,where):
+   import textwrap
+   for idx,n in enumerate(p.get('comments',[])):
+    if n.get('anchor')!=where:continue
+    left=170 if where else 70
+    right=W-76
+    rows=textwrap.wrap(n['summary'],max(12,int((right-left-90)/21)))
+    top=y+19
+    bottom=top+85+len(rows)*48
+    if paint:
+     anchors['@note'+str(idx)]=(top+bottom)/2/H
+     anchors['@size'+str(idx)]=(bottom-top)/H
+     draw.rectangle((left+9,top+11,right+10,bottom+12),fill='#d5c8ad')
+     draw.rectangle((left,top,right,bottom),fill='#ffeb89')
+     draw.rectangle((left,top,right,top+55),fill='#ffdc61')
+     draw.polygon([(right-39,bottom),(right,bottom-39),(right,bottom)],fill='#dda842')
+     tag='L'+str(where['line']) if where else 'PR'
+     text(left+25,top+11,tag+'   /   '+n['author']+'   /   Summary','consolab',32,'#734416',right-left-250)
+     text(right-172,top+11,'GitHub >','consolab',30,'#32466a',155)
+     for j,row in enumerate(rows):text(left+24,top+69+j*48,row,'segoeprb',34,'#382e20',right-left-72)
+    y=bottom+25
+   return y
+  yy=notes(yy,None)
   for e in p['excerpts']:
    if paint:
     draw.line((55,yy,W-55,yy),fill='#b9b8ad',width=2)
@@ -112,6 +145,7 @@ def sheet(p,index,w,h,path,ppu=0):
       if row+1<len(cuts) and j==cuts[row+1]:row+=1
       if not ch.isspace():draw.text((171+(j-cuts[row])*cw,yy+row*size*1.27),ch,font=f,fill=c)
     yy+=len(cuts)*size*1.27
+    yy=notes(yy,dict(excerpt=e["id"],line=no))
    yy+=21
   return yy,anchors
  if ppu:
@@ -154,7 +188,12 @@ def build(name,d):
   from folders import cover
   cover(name,d,work/'cover.jpg')
   save(work/'overview.json',d)
+  by_id={p['id']:p for p in d['pages']}
+  for card in pages:
+   card['links']=[n['url'] for n in by_id[card['id']].get('comments',[])]
   scene=dict(trace=d.get('trace',[]),title=d['title'],revision=d['revision'],version=rev,pages=pages,boards=plates,calls=d['calls'])
+  for key in ('pull_url','stack_id'):
+   if key in d:scene[key]=d[key]
   save(folder/'overview.json',d);save(folder/'scene.json',scene)
  except:
   shutil.rmtree(work);raise

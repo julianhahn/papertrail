@@ -3,6 +3,7 @@ config/name="Papertrail"
 config/icon="res://icon.svg"
 run/main_scene="res://main.tscn"
 [display]
+window/size/borderless=true
 window/size/viewport_width=1440
 window/size/viewport_height=900
 window/size/window_width_override=1360

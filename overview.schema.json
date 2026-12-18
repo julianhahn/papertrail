@@ -91,6 +91,55 @@
             "minLength": 1,
             "maxLength": 150
           },
+          "comments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "author": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 50
+                },
+                "summary": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "url": {
+                  "type": "string",
+                  "pattern": "^https://github[.]com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/pull/[0-9]+#(discussion_r|issuecomment-|pullrequestreview-)[0-9]+$"
+                },
+                "anchor": {
+                  "type": "object",
+                  "properties": {
+                    "excerpt": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9-]{0,47}$"
+                    },
+                    "line": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 10000000
+                    }
+                  },
+                  "required": [
+                    "excerpt",
+                    "line"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "author",
+                "summary",
+                "url"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 0,
+            "maxItems": 20
+          },
           "phase": {
             "enum": [
               "before",
@@ -250,6 +299,14 @@
       },
       "minItems": 1,
       "maxItems": 6
+    },
+    "pull_url": {
+      "type": "string",
+      "pattern": "^https://github[.]com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/pull/[0-9]+$"
+    },
+    "stack_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,47}$"
     },
     "trace": {
       "type": "array",
