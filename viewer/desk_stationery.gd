@@ -1,33 +1,23 @@
 extends RefCounted
 ## Physical layers under diff sheets. All measurements use desk units.
 const Print = preload("res://diff_print.gd")
-var grain = NoiseTexture2D.new()
 var hand = SystemFont.new()
 
 
 func _init():
 	hand.font_names = PackedStringArray(["Segoe Print", "Comic Sans MS"])
 	hand.font_weight = 700
-	var noise = FastNoiseLite.new()
-	noise.frequency = .39
-	grain.noise = noise
-	grain.seamless = true
-	var ramp = Gradient.new()
-	ramp.colors = PackedColorArray([Color("cec5b6"), Color.WHITE])
-	grain.color_ramp = ramp
 
 
-func slab(parent, width, depth, x, y, z, tint, textured = false):
+func slab(parent, width, depth, x, y, z, tint, cardboard = false):
 	var mesh = BoxMesh.new()
 	mesh.size = Vector3(width, .004, depth)
 	var mat = StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = tint
+	# Keep broad surfaces quiet when the camera travels over an empty sheet slot.
+	mat.albedo_color = tint * Color("e7e2db") if cardboard else tint
 	if tint.a < 1:
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	if textured:
-		mat.albedo_texture = grain
-		mat.uv1_scale = Vector3(width / 3., depth / 3., 1.)
 	var piece = MeshInstance3D.new()
 	piece.mesh = mesh
 	piece.material_override = mat
