@@ -12,6 +12,7 @@ const ATLAS_COLUMNS = 8
 const ATLAS_COUNT = 64
 const DETAIL_LIMIT = 16
 
+var tray
 var pages = []
 var boards = []
 var tiles = []
@@ -88,6 +89,8 @@ func arrange():
 			best = cost
 			winning = target
 	extent = pack(winning, true)
+	extent.x += 3.35
+	tray = Vector3(extent.x * .5 - 1.55, 0, -maxf(0., extent.y * .5 - 1.3))
 	scale_factor = maxf(1., maxf(extent.x / 11.6, extent.y / 6.35))
 	for board in boards:
 		board.x -= extent.x * .5
@@ -188,6 +191,8 @@ func update_detail(aim, dist, aspect):
 	if dist < 12.:
 		for i in tiles.size():
 			var page = tiles[i]
+			if not nodes[page.file_index].visible:
+				continue
 			var delta = Vector2(page.x - aim.x, page.z - aim.z)
 			if abs(delta.x) < dist * .52 * aspect + WIDTH * .5 and abs(delta.y) < dist * .62 + page.h * .5:
 				candidates.append([delta.length_squared(), i])

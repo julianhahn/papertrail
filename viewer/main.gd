@@ -926,6 +926,7 @@ func setup_footer(layer):
 	help.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	help.add_theme_font_size_override("font_size", 14)
 	bottom.add_child(help)
+	browser.install_review(bottom)
 	agent_panel.config.footer(bottom)
 	button(bottom, " - ", func(): zoom(1.2, get_viewport().size * 0.5))
 	bottom.add_child(zoom_label)
@@ -1092,6 +1093,10 @@ func focus(i):
 	if i < 0:
 		fit()
 		return
+	if browser.visible and i in browser.pile.order:
+		if browser.pile.flying >= 0:
+			return
+		browser.pile.change(i, true)
 	var p = pages[i]
 	for q in plates:
 		if q.id == p.get("environment", ""):
@@ -1185,6 +1190,12 @@ func _unhandled_input(e):
 			agent_panel.hide()
 		return
 	if browser.visible and e is InputEventKey and e.pressed and not e.echo:
+		if e.keycode == KEY_R and not e.ctrl_pressed:
+			browser.mark_current()
+			return
+		if e.keycode == KEY_Z and e.ctrl_pressed:
+			browser.undo_last()
+			return
 		if e.keycode == KEY_SPACE or (move_mode and e.keycode == KEY_ESCAPE):
 			move_mode = not move_mode
 			return
@@ -1211,7 +1222,28 @@ func _unhandled_input(e):
 		return
 	if reader.pointer(e):
 		return
+	if browser.visible and e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_RIGHT:
+		if e.pressed:
+			press_point = e.position
+		elif press_point.distance_to(e.position) < 5:
+			drag = false
+			var point = hit(e.position)
+			if point != null:
+				for i in pages.size():
+					var file = pages[i]
+					if abs(point.x - file.x) < file.w * .5 and abs(point.z - file.z) < file.h * .5:
+						browser.pile.change(i)
+						return
 	if not library and e is InputEventMouseButton and e.button_index == 1:
+		if (
+			browser.visible
+			and not e.pressed
+			and press_point.distance_to(e.position) < 5
+			and browser.pile.contains_point(hit(e.position))
+		):
+			drag = false
+			browser.undo_last()
+			return
 		var url = note_url(e.position)
 		if e.pressed:
 			pressed_note = url
@@ -1248,6 +1280,8 @@ func _unhandled_input(e):
 				var p = hit(e.position)
 				if p != null:
 					for i in pages.size():
+						if browser.visible and i in browser.pile.order:
+							continue
 						var q = pages[i]
 						if abs(p.x - q.x) < q.w * .5 and abs(p.z - q.z) < q.h * .5:
 							focus(i)
@@ -1276,6 +1310,9 @@ func _unhandled_input(e):
 			if e.keycode == KEY_RIGHT:
 				cycle(1)
 		if e.keycode == KEY_TAB and pages.size() > 0:
+			if browser.visible:
+				browser.step(1)
+				return
 			focus(tab_index % pages.size())
 			tab_index += 1
 	camera()

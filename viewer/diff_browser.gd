@@ -3,6 +3,10 @@ extends HBoxContainer
 
 const SearchPicker = preload("res://search_picker.gd")
 const Table = preload("res://diff_table.gd")
+var pile
+var controls = HBoxContainer.new()
+var mark
+var undo
 var table
 var desk
 var picker = SearchPicker.new()
@@ -57,7 +61,67 @@ func install(owner_desk, bar):
 	)
 
 
+func install_review(bar):
+	bar.add_child(controls)
+	controls.hide()
+	mark = desk.button(controls, "Reviewed  R", mark_current)
+	mark.tooltip_text = "Mark this file reviewed locally and move to the next unread file"
+	undo = desk.button(controls, "Undo", undo_last)
+	undo.tooltip_text = "Return the last sheet to its original place   Ctrl+Z"
+
+
+func update_controls():
+	if not mark or not pile:
+		return
+	mark.disabled = pile.flying >= 0 or pile.order.size() == desk.pages.size()
+	mark.text = "Reviewed  R" if focused_slot >= 0 else "Start review"
+	undo.text = "↶  %d / %d reviewed" % [pile.order.size(), desk.pages.size()]
+	undo.disabled = pile.flying >= 0 or pile.order.is_empty()
+	previous.disabled = unread(focused_slot - 1 if focused_slot >= 0 else group_start - 1, -1) < 0
+	next.disabled = unread(focused_slot + 1 if focused_slot >= 0 else group_start, 1) < 0
+
+
+func unread(start, direction, wrap = false):
+	for offset in desk.pages.size():
+		var i = start + offset * direction
+		if wrap:
+			i = posmod(i, desk.pages.size())
+		elif i < 0 or i >= desk.pages.size():
+			return -1
+		if i not in pile.order and i != pile.flying:
+			return i
+	return -1
+
+
+func mark_current():
+	if not pile or pile.flying >= 0:
+		return
+	if focused_slot < 0:
+		var i = unread(group_start, 1, true)
+		if i >= 0:
+			desk.focus(i)
+		return
+	pile.change(focused_slot)
+
+
+func advance(i):
+	if focused_slot != i:
+		return
+	var target = unread(i + 1, 1, true)
+	if target >= 0:
+		desk.focus(target)
+	else:
+		desk.fit()
+
+
+func undo_last():
+	if pile and pile.flying < 0 and not pile.order.is_empty():
+		desk.focus(pile.order.back())
+
+
 func clear():
+	controls.hide()
+	pile = null
 	table = null
 	desk.environment.scale = Vector3.ONE
 	hide()
@@ -113,9 +177,19 @@ func open(scene, path, prepared):
 	removed.text = "−%d" % deletions
 	desk.pages = table.pages
 	desk.plates = table.boards
+	pile = preload("res://review_pile.gd").new()
+	table.layer.add_child(pile)
+	var key = ""
+	if scene.has("pull_url"):
+		key = JSON.stringify([desk.github.account, scene.pull_url, scene.base, scene.head])
+	pile.setup(table, key)
+	pile.changed.connect(update_controls)
+	pile.landed.connect(advance)
+	if mark:
+		controls.show()
 	desk.environment.scale = Vector3(table.scale_factor, 1, table.scale_factor)
 	show()
-	desk.overview_info = "  " + revision + "    /    Space to move    /    Double-click to read"
+	desk.overview_info = "  " + revision + "    /    Right-click to review    /    Space to move"
 	if not warnings.is_empty():
 		desk.overview_info += "    /    %d incomplete patches" % warnings.size()
 	desk.fit()
@@ -134,6 +208,8 @@ func fill_files(term):
 		if not term.is_empty() and not (group + " " + path).containsn(term):
 			continue
 		var label = "%s   ·   %s" % [path.get_file(), group]
+		if table.by_path[path] in pile.order:
+			label = "✓  " + label
 		if path in warnings:
 			label = "⚠ " + label
 		var i = picker.items.add_item(label + "    /    " + path.get_base_dir())
@@ -150,8 +226,9 @@ func choose_file(i):
 func highlight(slot):
 	group_start = 0
 	focused_slot = slot
-	previous.disabled = slot <= 0
-	next.disabled = slot == desk.pages.size() - 1
+	update_controls()
+	previous.disabled = unread(slot - 1, -1) < 0
+	next.disabled = unread(slot + 1, 1) < 0
 	counter.text = "%d / %d" % [slot + 1, desk.pages.size()] if slot >= 0 else ""
 	var menu = groups.get_popup()
 	for i in menu.item_count:
@@ -181,11 +258,13 @@ func highlight_group(board):
 	groups.text = board.title + "  ▾"
 	groups.get_popup().set_item_checked(desk.plates.find(board), true)
 	group_start = board.first
-	previous.disabled = group_start == 0
+	previous.disabled = unread(group_start - 1, -1) < 0
+	next.disabled = unread(group_start, 1) < 0
 
 
 func step(direction):
 	var slot = focused_slot + direction if focused_slot >= 0 else group_start + mini(0, direction)
+	slot = unread(slot, direction)
 	if slot >= 0 and slot < desk.pages.size():
 		desk.focus(slot)
 

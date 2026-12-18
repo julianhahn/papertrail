@@ -29,6 +29,7 @@ class Desk:
 		var bar = HBoxContainer.new()
 		add_child(bar)
 		browser.install(self, bar)
+		browser.install_review(bar)
 
 	func chrome_popup(_menu):
 		pass
@@ -215,6 +216,19 @@ func run():
 	await process_frame
 	await process_frame
 	check(desk.content.get_child_count() == 1, "same table retained")
+	var pile = browser.pile
+	pile.store_path = working.path_join("progress.json")
+	browser.mark_current()
+	check(pile.order == [1] and not desk.browser.table.nodes[1].visible, "review hides the original")
+	var restored = preload("res://review_pile.gd").new()
+	root.add_child(restored)
+	var key = working.sha256_text()
+	var saved = "user://review-" + key.sha256_text() + ".json"
+	DirAccess.rename_absolute(pile.store_path, saved)
+	restored.setup(browser.table, key)
+	check(restored.order == [1], "local progress restored")
+	DirAccess.remove_absolute(saved)
+	restored.queue_free()
 	# A 24-line diff crosses both a texture and a storage chunk boundary.
 	var chunk_a = catalog.read_json(working.path_join("spread-0.json"))
 	var chunk_b = catalog.read_json(working.path_join("spread-1.json"))
