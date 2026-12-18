@@ -1,0 +1,203 @@
+extends SceneTree
+## Offline integration tests. No account, external worker, or running desktop app needed.
+const Stacks = preload("res://stack_model.gd")
+const Browser = preload("res://diff_browser.gd")
+const Catalog = preload("res://project_catalog.gd")
+
+var failures = []
+var working = "user://test-" + Crypto.new().generate_random_bytes(8).hex_encode()
+
+
+class Desk:
+	extends Control
+	var catalog = Catalog.new()
+	var renderer = preload("res://page_renderer.gd").new()
+	var content = Node3D.new()
+	var heading = Label.new()
+	var info = Label.new()
+	var overview_info = ""
+	var pages = []
+	var plates = []
+	var browser = Browser.new()
+
+	func _ready():
+		add_child(heading)
+		add_child(info)
+		add_child(content)
+		var bar = HBoxContainer.new()
+		add_child(bar)
+		browser.install(self, bar)
+
+	func chrome_button(_item):
+		pass
+
+	func style(_color, _radius):
+		return StyleBoxFlat.new()
+
+	func button(row, label, callback):
+		var item = Button.new()
+		row.add_child(item)
+		item.text = label
+		item.pressed.connect(callback)
+		return item
+
+	func fit():
+		browser.highlight(-1)
+
+	func camera():
+		pass
+
+	func focus(slot):
+		browser.highlight(slot)
+
+
+func check(ok, label):
+	if not ok:
+		failures.append(label)
+		push_error(label)
+
+
+func _initialize():
+	call_deferred("run")
+
+
+func put(path, value):
+	var file = FileAccess.open(working.path_join(path), FileAccess.WRITE)
+	file.store_string(JSON.stringify(value))
+	file.close()
+
+
+func fixture(slot):
+	var path = "src/file%d.ts" % slot
+	var page = {
+		"id": "f%d" % slot,
+		"title": path.get_file(),
+		"path": path,
+		"environment": "group-0",
+		"part": 1,
+		"parts": 1,
+		"ordinal": slot + 1,
+		"status": "modified",
+		"additions": 1,
+		"deletions": 0,
+		"context": "Browser",
+		"evidence": "src/",
+		"rows": [["", "1", "add", "+change"]],
+		"x": 0,
+		"z": 0,
+		"w": 5.52,
+		"h": 3.04
+	}
+	var board = {
+		"title": "Web",
+		"group": 0,
+		"host": "Browser",
+		"files": 2,
+		"part": slot + 1,
+		"parts": 2,
+		"x": 0,
+		"z": 0,
+		"w": 11.6,
+		"h": 7.25
+	}
+	put("spread-%d.json" % slot, {"pages": [page], "boards": [board]})
+	return {"path": path, "spread": slot, "slot": 0}
+
+
+func run():
+	var repo = {"nameWithOwner": "org/repo"}
+	var a = {
+		"url": "one",
+		"author": {"login": "a"},
+		"repository": repo,
+		"headRepository": repo,
+		"headRefName": "feature",
+		"baseRefName": "main"
+	}
+	var b = {
+		"url": "two",
+		"author": {"login": "b"},
+		"repository": repo,
+		"headRepository": repo,
+		"headRefName": "next",
+		"baseRefName": "feature"
+	}
+	check(Stacks.group_rows([a, b], false).size() == 1, "group based branches")
+	check(Stacks.group_rows([a, b], true).size() == 2, "group by author")
+	var local = [
+		{"url": "local:2", "stack_id": "stack", "position": 2},
+		{"url": "local:1", "stack_id": "stack", "position": 1}
+	]
+	check(Stacks.group_rows(local, false)[0][0].position == 1, "explicit stack order")
+	var first = {
+		"stack_id": "one", "author": {"login": "dev"}, "repository": repo, "requested": true, "url": "1"
+	}
+	var second = {"stack_id": "one", "context_only": true, "url": "2"}
+	check(
+		Stacks.select_rows([first, second], "org/repo", "Reviews", "dev").size() == 2, "include related PRs"
+	)
+	check(
+		Stacks.select_rows([first, second], "org/repo", "My PRs", "else").is_empty(), "ignore unrelated stack"
+	)
+	var blank = Catalog.new()
+	blank.scan(working)
+	check(blank.ids.is_empty(), "fresh installation before first project")
+	var absolute = ProjectSettings.globalize_path(working)
+	DirAccess.make_dir_recursive_absolute(absolute.path_join("projects/item"))
+	var catalog = Catalog.new()
+	put("projects/item/scene.json", {"title": "Project", "version": "abc"})
+	put("open.json", {"id": "item", "nonce": "xyz"})
+	catalog.scan(working)
+	check(catalog.consume_changes(), "new project")
+	catalog.scan(working)
+	check(not catalog.consume_changes(), "unchanged project")
+	check(
+		catalog.take_request(working) == "item" and catalog.take_request(working) == "", "open exactly once"
+	)
+	var desk = Desk.new()
+	root.add_child(desk)
+	var browser = desk.browser
+	put(
+		"navigation.json",
+		{
+			"paths": [fixture(0), fixture(1)],
+			"spreads": [{"group": "Web", "part": 1, "files": 2}, {"group": "Web", "part": 2, "files": 2}]
+		}
+	)
+	browser.open(
+		{"revision": "before → after", "head": "after", "base": "before", "warnings": []}, working, null
+	)
+	browser.fill_files("")
+	check(browser.picker.items.item_count == 2, "all files on open")
+	browser.fill_files("FILE1")
+	check(browser.picker.items.item_count == 1, "case-insensitive file search")
+	browser.choose_file(0)
+	check(browser.focused_slot == 0 and browser.position_index == 1, "focus selected result")
+	browser.step(-1)
+	check(browser.focused_slot == 0 and browser.position_index == 0, "keep focus across spreads")
+	browser.step(-1)
+	check(browser.position_index == 0 and browser.previous.disabled, "first spread boundary")
+	desk.fit()
+	browser.step(1)
+	check(browser.focused_slot == -1 and browser.next.disabled, "last spread boundary")
+	await process_frame
+	await process_frame
+	check(desk.content.get_child_count() == 2, "previous geometry released")
+	browser.clear()
+	check(not browser.visible and browser.snapshot.is_empty(), "close clears revision and navigation")
+	desk.queue_free()
+	await process_frame
+	for file in [
+		"projects/item/scene.json",
+		"open.json",
+		"alive",
+		"navigation.json",
+		"spread-0.json",
+		"spread-1.json",
+		"projects/item",
+		"projects",
+		""
+	]:
+		DirAccess.remove_absolute(absolute.path_join(file))
+	print("Viewer checks finished. Failures = ", failures.size())
+	quit(0 if failures.is_empty() else 1)
