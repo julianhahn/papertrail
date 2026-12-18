@@ -811,15 +811,19 @@ func show_folders():
  fit()
  camera()
 
+func over_clip(card,pt):
+ var clip=card.get_node_or_null("Spine/GitHubClip")
+ if not clip or not clip.is_visible_in_tree() or cam.is_position_behind(clip.global_position):return false
+ var center=cam.unproject_position(clip.global_position)
+ var edge=cam.unproject_position(clip.global_position+cam.global_basis.x*Clip.RADIUS*card.global_basis.x.length())
+ return pt.distance_to(center)<=maxf(10,center.distance_to(edge))
+
 func under_mouse(pt):
  if not in_transit.is_empty():return ""
  pin_tip.hide()
  for pile in piles:
   var card=pile.cards[0]
-  if not card.visible or not card.has_node("GitHubClip"):continue
-  var a=cam.unproject_position(card.to_global(Clip.CENTER))
-  var radius=maxf(10,a.distance_to(cam.unproject_position(card.to_global(Clip.CENTER+Vector3(Clip.RADIUS,0,0)))))
-  if pt.distance_to(a)<=radius:
+  if over_clip(card,pt):
    if hover!=piles.find(pile):
     hover=-1
     for arrow in actions:arrow.node.hide()

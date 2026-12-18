@@ -12,7 +12,7 @@ var sheet
 var motion
 var view
 var hot = false
-var pressed = false
+var pressed = ""
 var turning = false
 var hint = Label.new()
 var controls = HBoxContainer.new()
@@ -249,7 +249,7 @@ func clear():
  hint.hide()
  controls.hide()
  hot = false
- pressed = false
+ pressed = ""
  turning = false
  Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 
@@ -263,19 +263,25 @@ func pointer(e):
  if hot != over:
   hot = over
   desk.create_tween().tween_method(_animate.bind(sheet.material_override,"lift"),sheet.material_override.get_shader_parameter("lift"), 1.0 if hot else 0.0, 0.16)
-  Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if hot else Input.CURSOR_ARROW)
-  hint.visible = hot
- if hot:
-  hint.text = "Open saved map and chat" if desk.mapping.has(row.url) else "Send PR and diff to " + desk.agent_panel.provider + " to create map"
+ var target = "clip" if desk.over_clip(card, e.position) else ("page" if hot else "")
+ Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if target else Input.CURSOR_ARROW)
+ hint.visible = target != ""
+ if target:
+  if target == "clip": hint.text = "Open on GitHub"
+  elif desk.mapping.has(row.url): hint.text = "Open saved map and chat"
+  else: hint.text = "Send PR and diff to " + desk.agent_panel.provider + " to create map"
   hint.reset_size()
   hint.position =(e.position + Vector2(12, 13)).min(desk.get_viewport().get_visible_rect().size - hint.size - Vector2(6, 6))
  if e is InputEventMouseButton and e.button_index == 1:
-  if e.pressed: pressed = hot and not e.double_click
+  if e.pressed: pressed = "" if e.double_click else target
   elif pressed:
-   pressed = false
-   if hot: turn()
+   var action = pressed
+   pressed = ""
+   if action == target:
+    if action == "clip": desk.pick_action("@clip:" + row.url)
+    else: turn()
    return true
-  return hot
+  return target != ""
  return false
 
 func turn():
