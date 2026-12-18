@@ -29,7 +29,7 @@ func request_data():
  var repo=pr.repository.nameWithOwner
  var args={"owner":repo.get_slice("/",0),"repo":repo.get_slice("/",1),"number":int(pr.number)}
  var params="$owner:String!,$repo:String!,$number:Int!"
- var fields="bodyText headRefOid "
+ var fields="body headRefOid "
  if thread_cursor!="done":
   params+=",$threads:String"
   if thread_cursor!="":args.threads=thread_cursor
@@ -50,7 +50,7 @@ func consume(data):
   loaded.emit([],"PR unavailable or changed. Refresh to retry.")
   return
  sha=item.headRefOid
- description=item.bodyText.strip_edges()
+ description=item.body.strip_edges()
  if thread_cursor!="done":
   for thread in item.reviewThreads.nodes:
    if not thread.isResolved:threads.append(thread)

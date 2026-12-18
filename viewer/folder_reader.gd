@@ -14,6 +14,7 @@ var motion
 var view
 var hot = false
 var pressed = ""
+var down = Vector2.ZERO
 var turning = false
 var hint = Label.new()
 var controls = HBoxContainer.new()
@@ -81,13 +82,28 @@ func page(parent, is_left):
  var head = label_at(surface, Rect2(204 if is_left else 76, 60, 900, 82), "Description" if is_left else "Checks & review", 57, ink)
  var badge = label_at(surface, Rect2(700, 68, 422, 76), "", 39, "225446")
  badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
- var body = label_at(surface, Rect2(76, 190, 1048, 1190), "", 39, "242c2d")
- body.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
- body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
- body.add_theme_constant_override("line_spacing", 5)
- body.max_lines_visible = LINES
+ var body
+ if is_left:
+  var frame = Control.new()
+  frame.clip_contents = true
+  frame.position = Vector2(76,190)
+  frame.size = Vector2(1048,1180)
+  surface.add_child(frame)
+  body = preload("res://description.gd").new()
+  frame.add_child(body)
+  label_at(surface, Rect2(76,1436,330,72), "←  Close folder", 40, ink)
+ else:
+  body = label_at(surface, Rect2(76, 190, 1048, 1190), "", 39, "242c2d")
+  body.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+  body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+  body.add_theme_constant_override("line_spacing", 5)
+  body.max_lines_visible = LINES
  var footer = label_at(surface, Rect2(76, 1436, 885, 72), "", 36, ink)
- if not is_left:
+ if is_left:
+  footer.position.x = 410
+  footer.size.x = 714
+  footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+ else:
   var action = label_at(surface, MAP_LABEL, "Open map   →" if desk.mapping.has(row.url) else "Generate map   →", 40, ink)
   action.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
   footer.size.x = 480
@@ -135,9 +151,14 @@ void fragment(){
   mat.set_shader_parameter("paper", surface.get_texture())
   node.material_override = mat
   node.extra_cull_margin = 2.0
- return {"surface": surface, "body": body, "head": head, "badge": badge, "footer": footer, "index": 0, "total": 1, "left": is_left }
+ return {"paper": node, "surface": surface, "body": body, "head": head, "badge": badge, "footer": footer, "index": 0, "total": 1, "left": is_left }
 
 func show_text(side, text):
+ if side.left:
+  side.index = 0
+  side.total = side.body.render(text)
+  paginate(side)
+  return
  side.body.lines_skipped = 0
  side.body.text = text
  side.index = 0
@@ -145,7 +166,8 @@ func show_text(side, text):
  paginate(side)
 
 func paginate(side):
- side.body.lines_skipped = side.index * LINES
+ if side.left: side.body.show_page(side.index)
+ else: side.body.lines_skipped = side.index * LINES
  var buttons = page_buttons[0 if side.left else 1]
  buttons[0].visible = side.total > 1
  buttons[1].disabled = side.index == 0
@@ -273,24 +295,36 @@ func pointer(e):
   hot = over
   desk.create_tween().tween_method(_animate.bind(sheet.material_override,"lift"),sheet.material_override.get_shader_parameter("lift"), 1.0 if hot else 0.0, 0.16)
  var target = "clip" if desk.over_clip(card, e.position) else ("page" if hot else "")
+ var paper = left.paper
+ var hit = Plane(paper.global_basis.y.normalized(), paper.global_position).intersects_ray(origin, ray)
+ if target == "" and hit != null:
+  var point = paper.to_local(hit)
+  if abs(point.x) <= 0.5 and abs(point.z) <= 0.64: target = "close"
  Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if target else Input.CURSOR_ARROW)
- hint.visible = target != ""
- if target:
+ hint.visible = target in ["clip","page"]
+ if hint.visible:
   if target == "clip": hint.text = "Open on GitHub"
   elif desk.mapping.has(row.url): hint.text = "Open saved map and chat"
   else: hint.text = "Send PR and diff to " + desk.agent_panel.provider + " to create map"
   hint.reset_size()
   hint.position =(e.position + Vector2(12, 13)).min(desk.get_viewport().get_visible_rect().size - hint.size - Vector2(6, 6))
  if e is InputEventMouseButton and e.button_index == 1:
-  if e.pressed: pressed = "" if e.double_click else target
+  if e.pressed:
+   down = e.position
+   pressed = "" if e.double_click else target
+   if target == "close": return false
   elif pressed:
    var action = pressed
    pressed = ""
+   if action == "close":
+    desk.drag = false
+    if target == action and down.distance_to(e.position) < 5: close()
+    return true
    if action == target:
     if action == "clip": desk.pick_action("@clip:" + row.url)
     else: turn()
    return true
-  return target != ""
+  return target in ["clip","page"]
  return false
 
 func turn():
