@@ -840,15 +840,16 @@ func enter_folder(id):
  clear_layout()
  archive.hide()
  library=false
- agent_panel.config.summary.hide()
- help.show()
+ var pr_url=read_json(root.path_join("projects/"+id+"/scene.json")).get("pull_url","")
+ agent_panel.config.summary.visible=pr_url.begins_with("https://github.com/")
+ help.visible=not agent_panel.config.summary.visible
  filters.hide()
  heading.show()
  Input.set_default_cursor_shape(Input.CURSOR_ARROW)
  back.show()
  help.text="Drag to pan    /    Scroll to zoom    /    Double-click a sheet"
  load_project(id,true)
- agent_panel.context(read_json(root.path_join("projects/"+id+"/scene.json")).get("pull_url",""))
+ agent_panel.context(pr_url)
  camera()
 
 var info=Label.new()

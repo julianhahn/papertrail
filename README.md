@@ -27,7 +27,7 @@ session reads public patches from GitHub without forwarding its login token.
 Click **ACP** in the desk footer to see provider availability and select a model,
 reasoning effort and Fast mode when offered. Papertrail requests session options
 without creating a conversation. Use **Refresh** after changing logins. Settings
-are saved separately for each provider. The adapter must confirm your selection
+can apply to this PR alone or also become the default for future folders. Existing folders retain their settings. Close the clipboard to discard edits. The adapter must confirm your selection
 before Papertrail sends a prompt, including when you resume an existing chat.
 A model switch may change which combinations the provider accepts.
 
