@@ -13,3 +13,4 @@ open.json
 alive
 viewer/room_Survey.png
 default-repo.txt
+node_modules/

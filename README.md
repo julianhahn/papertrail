@@ -16,6 +16,36 @@ python desk.py apply demo demo.json
 
 Pass the path to the Godot console executable if it is outside PATH. The demo opens Papertrail.exe and traces the call that draws a folder cover. Drag to pan, scroll to zoom, double-click a card to focus, press F to fit, and Escape to return to the folders.
 
+## Explain a GitHub PR in the app
+
+Install Node.js 22 or newer and run `npm ci --ignore-scripts` beside the executable.
+Keep the Python files, renderer dependencies and node_modules there. The bridge
+uses pythonw.exe from PATH. Sign in to Codex or Claude Code with the provider's CLI.
+For private PRs, sign in to gh with the same account as Papertrail. A browser-only
+session reads public patches from GitHub without forwarding its login token.
+
+Open a PR folder, choose Codex or Claude and click **Create overview**.
+Saved folders open locally. Use **Ask about PR** to bring back the conversation.
+**Ask** only adds a reply. **Update overview** rebuilds the generated board from the
+current patch. The Local tab retains separately authored projects for the same PR.
+The silver clip still opens GitHub.
+
+Only an explicit request sends the PR title, description, file list, patch evidence,
+current board outline and question to the selected provider. Review your repository
+and provider policies first. Local provider configuration still applies. The bridge
+declines ACP permission prompts and supplies an empty working directory. This is
+not an OS sandbox. Generated explanations and links require review. The bridge
+checks source ranges against GitHub hunks and never executes the PR's code.
+Unavailable patches and the 62,000-character patch limit can leave gaps.
+
+Papertrail keeps chat history and an ACP session ID under Godot's user data folder
+per GitHub account, access scope, PR and provider. Each subsequent turn reopens that
+session. A failed resume never falls back to a new one. **Reset conversation** forgets
+the local ID and messages. It leaves the board and provider history intact.
+Generated boards under projects/ contain source code. Keep them private.
+
+Run `python test_pr_agent.py` for offline tests on Windows.
+
 ## Create an overview
 
 Start with demo.json and overview.schema.json. Keep your own inputs under projects/ or outside this repository. Generated projects include actual source code. Review them before sharing.

@@ -1,0 +1,8 @@
+{
+  "name":"papertrail-agents",
+  "private":true,
+  "dependencies":{
+    "@agentclientprotocol/claude-agent-acp":"0.118.1",
+    "@agentclientprotocol/codex-acp":"2.13.0"
+  }
+}

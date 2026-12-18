@@ -450,7 +450,7 @@ var handwriting=SystemFont.new()
 var kraft=[preload("res://kraft0.jpg"),preload("res://kraft1.jpg"),preload("res://kraft2.jpg"),preload("res://kraft3.jpg")]
 const Clip=preload("res://github_clip.gd")
 var pin_tip=Label.new()
-var missing_overview=AcceptDialog.new()
+var agent_panel=preload("res://agent_panel.gd").new()
 func folder_card(pile,r):
  var obj=Node3D.new()
  obj.set_meta("url",r.url)
@@ -499,7 +499,10 @@ func folder_card(pile,r):
   caption(obj,"Created "+r.createdAt.left(10),-.118,.356,50,"332719",694)
   caption(obj,"Updated "+r.updatedAt.left(10),-.118,.428,50,"332719",694)
   if mapping.has(r.url):caption(obj,"ON DESK",-.24,.536,49,"164332",434)
- if r.url.begins_with("https://github.com/"):Clip.attach(obj)
+ var github_url=r.get("pull_url",r.url)
+ if github_url.begins_with("https://github.com/"):
+  obj.set_meta("github_url",github_url)
+  Clip.attach(obj)
  var cover=instance(mesh,m,Vector3(0,.037,0))
  cover.reparent(obj,false)
  return obj
@@ -650,14 +653,18 @@ func cycle(direction):
   if i!=last:tw.tween_property(p.cards[i],"position",place(p,i),.10).set_delay(.16)
  tw.finished.connect(func():p.motion=null;settle_pile(p))
 func pick_action(id):
+ if agent_panel.job!="" and (id.begins_with("https://") or id.begins_with("local:")):
+  agent_panel.show()
+  return
  if id=="@previous":cycle(-1)
  elif id=="@next":cycle(1)
+ elif id.begins_with("local:"):enter_folder(id.trim_prefix("local:"))
  elif mapping.has(id):enter_folder(mapping[id])
  elif id.begins_with("@clip:https://github.com/"):
   pin_tip.hide()
   OS.shell_open(id.trim_prefix("@clip:"))
  elif id.begins_with("https://github.com/"):
-  missing_overview.popup_centered()
+  agent_panel.open_pr(id)
 
 func clear_layout():
  finish_returns()
@@ -686,7 +693,7 @@ func trace_reset():
  step_index=-1
  trace_prev.hide()
  trace_btn.visible=not trace.is_empty()
- trace_btn.text="Follow write"
+ trace_btn.text="Follow flow"
 func trace_to(n):
  if n<0 or n>=trace.size():
   fit()
@@ -705,6 +712,8 @@ func show_folders():
  trace_reset()
  clear_layout()
  library=true
+ if not agent_panel.visible or not current.is_empty():agent_panel.context("")
+ agent_panel.launch.hide()
  current=""
  version=""
  pages=[]
@@ -724,8 +733,9 @@ func show_folders():
    local_repos[name]=true
    if selected_repo!="" and selected_repo!=name:continue
   elif selected_repo!="":continue
-  mapping[url]=id
-  local_rows.append({"url":url,"title":d.title,"group":d.get("stack_id",url)})
+  if not mapping.has(url) or id.begins_with("pr-"):mapping[url]=id
+  mapping["local:"+id]=id
+  local_rows.append({"url":"local:"+id,"pull_url":url,"title":d.title,"group":d.get("stack_id",url)})
  for obj in content.get_children():obj.queue_free()
  var local_view=mode=="Local" or github.account==""
  var searching=mode!="Local" and (github.state=="checking" or (not local_view and not have_results and status=="Loading…"))
@@ -798,7 +808,7 @@ func under_mouse(pt):
     for arrow in actions:arrow.node.hide()
    pin_tip.show()
    pin_tip.position=(pt+Vector2(14,17)).min(get_viewport().get_visible_rect().size-pin_tip.size-Vector2(5,5))
-   return "@clip:"+card.get_meta("url")
+   return "@clip:"+card.get_meta("github_url")
  var ray=cam.project_ray_normal(pt)
  var origin=cam.project_ray_origin(pt)
  for a in actions:
@@ -834,6 +844,7 @@ func enter_folder(id):
  back.show()
  help.text="Drag to pan    /    Scroll to zoom    /    Double-click a sheet"
  load_project(id,true)
+ agent_panel.context(read_json(root.path_join("projects/"+id+"/scene.json")).get("pull_url",""))
  camera()
 
 var info=Label.new()
@@ -898,9 +909,6 @@ func _ready():
  paper.albedo_color=Color("c8af85")
  var layer=CanvasLayer.new()
  add_child(layer)
- add_child(missing_overview)
- missing_overview.title="No local overview yet"
- missing_overview.dialog_text="This PR has no saved Papertrail overview. Use the silver clip to open it on GitHub."
  pin_tip.text="Open on GitHub"
  pin_tip.mouse_filter=Control.MOUSE_FILTER_IGNORE
  pin_tip.add_theme_stylebox_override("normal",style("12232b",6))
@@ -934,6 +942,7 @@ func _ready():
  heading.clip_text=true
  heading.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  bar.add_child(heading)
+ agent_panel.install(self,layer,bar)
  filters.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  bar.add_child(filters)
  setup_picker()
@@ -1258,7 +1267,10 @@ func camera():
  var res=vp.get_visible_rect().size
  var scale_factor=clampf(sqrt(8500000.0/(res.x*res.y)),1.0,2.0) if angle==0.0 else 1.0
  if not is_equal_approx(vp.scaling_3d_scale,scale_factor):vp.scaling_3d_scale=scale_factor
- cam.position=aim+Vector3(sin(offset)*sin(angle),cos(angle),cos(offset)*sin(angle))*dist
+ var aside=agent_panel.size.x+24. if agent_panel.visible and not library else 0.
+ var distance=dist*maxf(1.,res.x/(res.x-aside)*.87) if aside else dist
+ cam.position=aim+Vector3(sin(offset)*sin(angle),cos(angle),cos(offset)*sin(angle))*distance
+ cam.h_offset=distance*tan(deg_to_rad(cam.fov*.5))*aside/res.y
  cam.rotation=Vector3(angle-PI/2,offset,0)
  zoom_label.text=str(roundi(1145/dist))+"%"
 func hit(pt):
@@ -1283,6 +1295,9 @@ func note_url(pos):
  return ""
 var pressed_note=""
 func _unhandled_input(e):
+ if agent_panel.visible and e is InputEventKey:
+  if e.pressed and e.keycode==KEY_ESCAPE:agent_panel.hide()
+  return
  if not library and e is InputEventMouseButton and e.button_index==1:
   var url=note_url(e.position)
   if e.pressed:
