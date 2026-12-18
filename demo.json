@@ -21,13 +21,13 @@
         {
           "id": "build-code",
           "file": "desk.py",
-          "start": 154,
+          "start": 60,
           "language": "python",
           "lines": [
-            "from folders import cover",
-            "cover(name,d,work/'cover.jpg')",
-            "save(work/'overview.json',d)",
-            "scene=dict(trace=d.get('trace',[]),title=d['title'],revision=d['revision'],version=rev,pages=pages,boards=plates,calls=d['calls'])"
+            "        from folders import cover",
+            "",
+            "        cover(name, d, work / \"cover.jpg\")",
+            "        save(work / \"overview.json\", d)"
           ]
         }
       ]
@@ -41,17 +41,16 @@
         {
           "id": "cover-code",
           "file": "folders.py",
-          "start": 5,
+          "start": 10,
           "language": "python",
           "lines": [
-            "def cover(name,d,path):",
-            " rng=random.Random(name)",
-            " W,H=1200,1540",
-            " kraft=['#cda471','#a8b699','#dcbb86','#bd9871'][sum(name.encode())%4]",
-            " im=Image.new('RGB',(W,H),kraft)",
-            " pen='#222522'",
-            " g=ImageDraw.Draw(im)",
-            " def font(n,s):return ImageFont.truetype(str(Path(os.environ['WINDIR'])/'Fonts'/(n+'.ttf')),s)"
+            "def cover(name, d, path):",
+            "    rng = random.Random(name)",
+            "    W, H = 1200, 1540",
+            "    kraft = [\"#cda471\", \"#a8b699\", \"#dcbb86\", \"#bd9871\"][sum(name.encode()) % 4]",
+            "    im = Image.new(\"RGB\", (W, H), kraft)",
+            "    pen = \"#222522\"",
+            "    g = ImageDraw.Draw(im)"
           ]
         }
       ]
@@ -62,11 +61,11 @@
       "kind": "call",
       "source": {
         "excerpt": "build-code",
-        "line": 155
+        "line": 62
       },
       "target": {
         "excerpt": "cover-code",
-        "line": 5
+        "line": 10
       }
     }
   ]

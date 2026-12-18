@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import acp_client
 import pr_agent
+from review import github_source
 
 URL = "https://github.com/example/papertrail-demo/pull/42"
 PR = {
@@ -26,33 +27,6 @@ FILES = [
         "patch": "@@ -0,0 +1,2 @@\n+function rename(id) {\n+  return repository.rename(id) }",
     },
 ]
-PLAN = {
-    "answer": "The editor now asks the API to rename the selected entry.",
-    "pairs": [
-        {
-            "title": "Rename",
-            "before": [1, 12, 13, "The client writes directly."],
-            "after": [1, 12, 13, "The API owns the write."],
-        }
-    ],
-    "runtime": [
-        {
-            "title": "Editor",
-            "kind": "browser",
-            "host": "Web app",
-            "entry": "Rename",
-            "source": [1, 12, 13, "Request"],
-        },
-        {
-            "title": "Rename",
-            "kind": "cloud-run-service",
-            "host": "API",
-            "entry": "Rename",
-            "source": [2, 1, 2, "Write"],
-        },
-    ],
-    "links": [[1, 13, 2, 1, "rpc", "Rename"]],
-}
 
 
 def fake_adapter():
@@ -94,11 +68,7 @@ def fake_adapter():
             result = {"configOptions": menus}
         elif method == "session/prompt":
             assert request["params"]["sessionId"] == "stable"
-            answer = (
-                json.dumps(PLAN)
-                if "ONLY one JSON" in request["params"]["prompt"][0]["text"]
-                else "Same PR"
-            )
+            answer = "Same PR"
             for part in [answer[:4], answer[4:]]:
                 update = {
                     "sessionUpdate": "agent_message_chunk",
@@ -147,49 +117,46 @@ class TestPR(unittest.TestCase):
             self.assertEqual(methods.count("session/new"), 1)
             self.assertEqual(methods.count("session/load"), 2)
 
-    def test_render(self):
-        import desk
+    def test_changed_revision_does_not_contact_provider(self):
+        with (
+            patch.object(pr_agent, "evidence", return_value=(PR, FILES.copy())),
+            self.assertRaisesRegex(RuntimeError, "Reopen"),
+        ):
+            pr_agent.perform(
+                {"provider": "Codex", "head": "outdated", "base": "old"},
+                None,
+                lambda _: None,
+                lambda *_: self.fail("Called provider"),
+            )
 
+    def test_question_does_not_create_project(self):
         with (
             tempfile.TemporaryDirectory() as tmp,
-            patch.object(desk, "P", Path(tmp)),
-            patch.object(pr_agent, "evidence", return_value=(PR, FILES)),
+            patch.object(pr_agent, "evidence", return_value=(PR, FILES.copy())),
         ):
             folder = Path(tmp)
             (folder / "work").mkdir()
-            req = {
-                "provider": "Codex",
-                "url": URL,
-                "question": "Explain",
-                "build": True,
-            }
-            req["_preview"] = folder / "preview.json"
-            result = pr_agent.perform(req, folder, lambda text: None, fake_agent)
-            preview = desk.read(req["_preview"])
-            scene = desk.read(folder / result["project"] / "scene.json")
-            self.assertEqual(preview["version"], scene["version"])
-            self.assertEqual(preview["total"], len(scene["pages"]))
-            for page, final in zip(preview["pages"], scene["pages"], strict=True):
-                self.assertEqual(page, {k: v for k, v in final.items() if k != "links"})
-            project = desk.read(folder / result["project"] / "overview.json")
-            self.assertEqual(
-                project["pages"][0]["excerpts"][0]["lines"][-1], "write(id)"
+            result = pr_agent.perform(
+                {"provider": "Codex", "url": URL, "question": "Explain"},
+                folder,
+                lambda text: None,
+                fake_agent,
             )
-            self.assertEqual(project["pages"][1]["excerpts"][0]["highlight"], [13])
-            self.assertEqual(project["trace"], ["step1", "step2"])
-            self.assertEqual(len(project["calls"]), 1)
+            self.assertEqual(result["answer"], "Same PR")
+            self.assertNotIn("project", result)
+            self.assertFalse((folder / "scene.json").exists())
 
     def test_revision_changed(self):
         changed = dict(PR, head={"sha": "c" * 40})
         with (
-            patch.object(pr_agent, "github", side_effect=[PR, FILES, changed]),
+            patch.object(github_source, "github", side_effect=[PR, FILES, changed]),
             self.assertRaisesRegex(RuntimeError, "changed while loading"),
         ):
             pr_agent.evidence({"url": URL, "public": True})
 
     def test_wrong_github_account(self):
         with (
-            patch.object(pr_agent, "github", return_value={"login": "other"}),
+            patch.object(github_source, "github", return_value={"login": "other"}),
             self.assertRaisesRegex(RuntimeError, "differs"),
         ):
             pr_agent.evidence({"url": URL, "public": False, "account": "example"})
@@ -246,24 +213,6 @@ class TestPR(unittest.TestCase):
             ]
         }
         self.assertEqual(set(acp_client.options(result)), {"model", "effort", "fast"})
-
-    def test_bad_line(self):
-        with self.assertRaises(KeyError):
-            pr_agent.project(
-                {"url": URL},
-                PR,
-                pr_agent.hunks(FILES)[0],
-                dict(
-                    PLAN,
-                    pairs=[
-                        {
-                            "title": "Bad",
-                            "before": [1, 30, 31, "No such lines"],
-                            "after": None,
-                        }
-                    ],
-                ),
-            )
 
 
 if __name__ == "__main__":

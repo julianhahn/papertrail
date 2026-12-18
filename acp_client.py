@@ -9,14 +9,10 @@ import threading
 import time
 from pathlib import Path
 
+from project_store import save
+
 ROOT = Path(__file__).resolve().parent
 ADAPTERS = {"Codex": "codex-acp", "Claude": "claude-agent-acp"}
-
-
-def save(path, data):
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(path)
 
 
 class Agent:
