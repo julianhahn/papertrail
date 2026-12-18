@@ -1,5 +1,9 @@
 extends Node
 signal loaded(items, error)
+const CARD = "id createdAt updatedAt author{login avatarUrl(size:96)} commits(last:1){nodes{commit{statusCheckRollup{state contexts(first:100){nodes{... on CheckRun{name conclusion} ... on StatusContext{context state}} pageInfo{hasNextPage endCursor}}}}}} number title url isDraft repository{nameWithOwner} headRepository{nameWithOwner} headRefName baseRefName"
+var missing = []
+var members = {}
+
 var worker:=Thread.new()
 var http:=HTTPRequest.new()
 var pending=false
@@ -27,6 +31,8 @@ func fetch(auth,mode):
  source="My PRs" if combined else mode
  pending=true
  rows=[]
+ missing.clear()
+ members.clear()
  cursor=""
  pump()
 
@@ -39,9 +45,21 @@ func pump():
  dispatch(variables)
 
 func request_data():
+ if source == "Stack":
+  var args = {}
+  var params = []
+  var aliases = []
+  for i in mini(25, missing.size()):
+   var key = "pr" + str(i)
+   args[key] = missing.pop_front()
+   params.append("$" + key + ":ID!")
+   aliases.append(key + ":node(id:$" + key + "){... on PullRequest{" + CARD + " state}}")
+  query = "query(" + ",".join(params) + "){viewer{login} " + " ".join(aliases) + "}"
+  return args
  var filter="author:@me" if source=="My PRs" else "review-requested:@me"
  var variables={"term":"is:open is:pr "+filter+" sort:created-desc","cursor":cursor if cursor!="" else null}
- query='query($term:String!,$cursor:String){viewer{login} search(type:ISSUE,query:$term,first:25,after:$cursor){pageInfo{hasNextPage endCursor} nodes{... on PullRequest{createdAt updatedAt author{login avatarUrl(size:96)} commits(last:1){nodes{commit{statusCheckRollup{state contexts(first:100){nodes{... on CheckRun{name conclusion} ... on StatusContext{context state}} pageInfo{hasNextPage endCursor}}}}}} number title url isDraft repository{nameWithOwner} headRepository{nameWithOwner} headRefName baseRefName}}}}'
+ query = 'query($term:String!,$cursor:String){viewer{login} search(type:ISSUE,query:$term,first:25,after:$cursor){pageInfo{hasNextPage endCursor} nodes{... on PullRequest{' + CARD + ' stack{id entries(first:100){nodes{position pullRequest{id state}}}}}}}}'
+
  return variables
 
 func dispatch(variables):
@@ -76,9 +94,23 @@ func finish(raw):
  consume(parsed.data)
 
 func consume(data):
+ if source == "Stack":
+  for item in data.values():
+   if item is Dictionary and item.get("state") == "OPEN" and members.has(item.id):
+    item.requested = false
+    item.context_only = true
+    rows.append(item)
+  complete_stacks()
+  return
  var result=data.search
  for item in result.nodes:
   if item is Dictionary and item.has("url") and item.url.begins_with("https://github.com/"):
+   var stack = item.get("stack")
+   if stack:
+    for entry in stack.entries.nodes:
+     if entry.pullRequest and entry.pullRequest.state == "OPEN":
+      members[entry.pullRequest.id] = {"stack_id":stack.id, "position":entry.position}
+   item.erase("stack")
    item.requested=source=="Reviews"
    rows.append(item)
  if result.pageInfo.hasNextPage and rows.size()<1000:
@@ -93,7 +125,22 @@ func consume(data):
  else:
   var unique={}
   for r in rows:unique[r.url]=r
-  loaded.emit(unique.values(),"")
+  rows = unique.values()
+  var known = {}
+  for row in rows: known[row.id] = true
+  for id in members:
+   if not known.has(id): missing.append(id)
+  complete_stacks()
+
+func complete_stacks():
+ if not missing.is_empty():
+  source = "Stack"
+  pending = true
+  call_deferred("pump")
+  return
+ for row in rows:
+  if members.has(row.id): row.merge(members[row.id])
+ loaded.emit(rows,"")
 
 func _process(_delta):
  if worker.is_started() and not worker.is_alive():finish(worker.wait_to_finish())

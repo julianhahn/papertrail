@@ -152,11 +152,17 @@ func choose_repo(idx):
 func apply_selection(background=false):
  var previous=entries
  entries=[]
+ var selected_stacks={}
  for r in inventory:
+  if r.get("context_only",false):continue
   if selected_repo!="" and selected_repo!=r.repository.nameWithOwner:continue
   if mode=="Reviews" and not r.requested:continue
   if mode=="My PRs" and (r.author==null or r.author.login!=login_seen):continue
   entries.append(r)
+  if r.has("stack_id"):selected_stacks[r.stack_id]=true
+ if not selected_stacks.is_empty():
+  for r in inventory:
+   if selected_stacks.has(r.get("stack_id")) and not entries.has(r):entries.append(r)
  if library and (not background or (mode!="Local" and previous!=entries)):
   var view=[dist,aim,angle,offset]
   var previous_cards={}
@@ -288,13 +294,16 @@ func group_rows(rows):
    if id!="":parent[r.url]=id
  var groups={}
  for r in rows:
-  var k=r.get("group",r.url)
+  var k=r.get("stack_id",r.get("group",r.url))
   var seen=[]
   while parent.has(k) and not k in seen:
    seen.append(k)
    k=parent[k]
   if not groups.has(k):groups[k]=[]
   groups[k].append(r)
+ for group in groups.values():
+  if group[0].has("stack_id"):
+   group.sort_custom(func(a,b):return a.position < b.position)
  return groups.values()
 
 func caption(node,txt,x,z,size_px,ink,width_px,lines=1,hand=false):
