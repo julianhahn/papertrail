@@ -1,0 +1,272 @@
+{
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 68
+    },
+    "revision": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "pages": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,47}$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 52
+          },
+          "column": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3
+          },
+          "excerpts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]{0,47}$"
+                },
+                "file": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                },
+                "language": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 25
+                },
+                "start": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10000000
+                },
+                "lines": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 220
+                  },
+                  "minItems": 1,
+                  "maxItems": 36
+                },
+                "highlight": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10000000
+                  },
+                  "minItems": 1,
+                  "maxItems": 36
+                }
+              },
+              "required": [
+                "id",
+                "file",
+                "language",
+                "start",
+                "lines"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 8
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150
+          },
+          "phase": {
+            "enum": [
+              "before",
+              "after"
+            ]
+          },
+          "environment": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,47}$"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "column",
+          "excerpts"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1,
+      "maxItems": 18
+    },
+    "calls": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "object",
+            "properties": {
+              "excerpt": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,47}$"
+              },
+              "line": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 10000000
+              }
+            },
+            "required": [
+              "excerpt",
+              "line"
+            ],
+            "additionalProperties": false
+          },
+          "target": {
+            "type": "object",
+            "properties": {
+              "excerpt": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,47}$"
+              },
+              "line": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 10000000
+              }
+            },
+            "required": [
+              "excerpt",
+              "line"
+            ],
+            "additionalProperties": false
+          },
+          "kind": {
+            "enum": [
+              "call",
+              "rpc",
+              "subscription",
+              "event",
+              "storage",
+              "shared"
+            ]
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 30
+          }
+        },
+        "required": [
+          "source",
+          "target"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 0,
+      "maxItems": 32
+    },
+    "environments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,47}$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50
+          },
+          "kind": {
+            "enum": [
+              "comparison",
+              "browser",
+              "mobile",
+              "native",
+              "web-worker",
+              "service-worker",
+              "cloud-run-service",
+              "cloud-run-job",
+              "cloud-run-pool",
+              "firebase-functions",
+              "mastra-platform",
+              "livekit-cloud",
+              "database",
+              "storage",
+              "queue",
+              "scheduler",
+              "auth",
+              "cache",
+              "search",
+              "external",
+              "edge",
+              "cli",
+              "ci"
+            ]
+          },
+          "host": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 74
+          },
+          "entry": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 85
+          },
+          "column": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 3
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "kind",
+          "host",
+          "entry",
+          "column"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1,
+      "maxItems": 6
+    },
+    "trace": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]{0,47}$"
+      },
+      "minItems": 0,
+      "maxItems": 18
+    }
+  },
+  "required": [
+    "title",
+    "revision",
+    "pages",
+    "calls"
+  ],
+  "additionalProperties": false,
+  "$schema": "http://json-schema.org/draft-07/schema#"
+}

@@ -1,0 +1,13 @@
+[application]
+config/name="Papertrail"
+config/icon="res://icon.svg"
+run/main_scene="res://main.tscn"
+[display]
+window/size/viewport_width=1440
+window/size/viewport_height=900
+window/size/window_width_override=1360
+window/size/window_height_override=850
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+anti_aliasing/quality/msaa_3d=2

@@ -1,0 +1,14 @@
+.godot/
+*.import
+*.exe
+*.log
+*.pck
+*.tmp
+__pycache__/
+.venv/
+tools/
+projects/
+active.json
+open.json
+alive
+viewer/room_Survey.png

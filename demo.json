@@ -1,0 +1,73 @@
+{
+  "title": "How Papertrail builds a folder",
+  "revision": "Demo",
+  "environments": [
+    {
+      "id": "builder",
+      "kind": "cli",
+      "column": 1,
+      "title": "Project builder",
+      "host": "Python on Windows",
+      "entry": "desk.py apply"
+    }
+  ],
+  "pages": [
+    {
+      "id": "build",
+      "title": "Build the project",
+      "environment": "builder",
+      "column": 1,
+      "excerpts": [
+        {
+          "id": "build-code",
+          "file": "desk.py",
+          "start": 154,
+          "language": "python",
+          "lines": [
+            "from folders import cover",
+            "cover(name,d,work/'cover.jpg')",
+            "save(work/'overview.json',d)",
+            "scene=dict(trace=d.get('trace',[]),title=d['title'],revision=d['revision'],version=rev,pages=pages,boards=plates,calls=d['calls'])"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cover",
+      "title": "Draw the folder cover",
+      "environment": "builder",
+      "column": 1,
+      "excerpts": [
+        {
+          "id": "cover-code",
+          "file": "folders.py",
+          "start": 5,
+          "language": "python",
+          "lines": [
+            "def cover(name,d,path):",
+            " rng=random.Random(name)",
+            " W,H=1200,1540",
+            " kraft=['#cda471','#a8b699','#dcbb86','#bd9871'][sum(name.encode())%4]",
+            " im=Image.new('RGB',(W,H),kraft)",
+            " pen='#222522'",
+            " g=ImageDraw.Draw(im)",
+            " def font(n,s):return ImageFont.truetype(str(Path(os.environ['WINDIR'])/'Fonts'/(n+'.ttf')),s)"
+          ]
+        }
+      ]
+    }
+  ],
+  "calls": [
+    {
+      "kind": "call",
+      "source": {
+        "excerpt": "build-code",
+        "line": 155
+      },
+      "target": {
+        "excerpt": "cover-code",
+        "line": 5
+      }
+    }
+  ]
+}
