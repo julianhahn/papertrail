@@ -56,6 +56,18 @@ PLAN = {
 
 
 def fake_adapter():
+    menus = [
+        {
+            "id": key,
+            "currentValue": values[0],
+            "options": [{"value": v, "name": v} for v in values],
+        }
+        for key, values in [
+            ("model", ["first", "second"]),
+            ("reasoning_effort", ["low", "high"]),
+            ("fast-mode", ["off", "on"]),
+        ]
+    ]
     for line in sys.stdin:
         request = json.loads(line)
         method = request["method"]
@@ -64,7 +76,7 @@ def fake_adapter():
         if method == "initialize":
             result = {"protocolVersion": 1, "agentCapabilities": {"loadSession": True}}
         elif method == "session/new":
-            result = {"sessionId": "stable"}
+            result = {"sessionId": "stable", "configOptions": menus}
         elif method == "session/load":
             if Path("reject").exists():
                 print(
@@ -73,7 +85,13 @@ def fake_adapter():
                 )
                 continue
             assert request["params"]["sessionId"] == "stable"
-            result = {}
+            result = {"configOptions": menus}
+        elif method == "session/set_config_option":
+            assert request["params"]["sessionId"] == "stable"
+            for opt in menus:
+                if opt["id"] == request["params"]["configId"]:
+                    opt["currentValue"] = request["params"]["value"]
+            result = {"configOptions": menus}
         elif method == "session/prompt":
             assert request["params"]["sessionId"] == "stable"
             answer = (
@@ -181,6 +199,46 @@ class TestPR(unittest.TestCase):
         ):
             pr_agent.perform({"provider": "Claude"}, None, lambda text: None)
         read_pr.assert_not_called()
+
+    def test_configuration_before_prompt_and_on_resume(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "work").mkdir()
+
+            def ask(effort):
+                agent = fake_agent("Codex", folder, lambda text: None)
+                try:
+                    agent.turn(
+                        "Question", {"model": "second", "effort": effort, "fast": "on"}
+                    )
+                finally:
+                    agent.close()
+
+            ask("high")
+            ask("high")
+            with self.assertRaisesRegex(RuntimeError, "Unsupported effort"):
+                ask("unavailable")
+            methods = (folder / "work/methods").read_text().splitlines()
+            self.assertEqual(methods.count("session/new"), 1)
+            self.assertEqual(methods.count("session/prompt"), 2)
+            for i, method in enumerate(methods):
+                if method == "session/prompt":
+                    self.assertEqual(
+                        methods[i - 3 : i], ["session/set_config_option"] * 3
+                    )
+
+    def test_claude_configuration(self):
+        result = {
+            "configOptions": [
+                {
+                    "id": key,
+                    "currentValue": "on",
+                    "options": [{"value": "on", "name": "On"}],
+                }
+                for key in ["model", "effort", "fast", "ultracode"]
+            ]
+        }
+        self.assertEqual(set(acp_client.options(result)), {"model", "effort", "fast"})
 
     def test_bad_line(self):
         with self.assertRaises(KeyError):

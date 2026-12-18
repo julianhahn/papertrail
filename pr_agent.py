@@ -275,7 +275,7 @@ def perform(req, folder, progress, factory=Agent):
     prompt += "\nUser request: " + req["question"]
     agent = factory(req["provider"], folder, progress)
     try:
-        answer = agent.turn(prompt)
+        answer = agent.turn(prompt, req.get("settings"))
     finally:
         agent.close()
     project_id = ""

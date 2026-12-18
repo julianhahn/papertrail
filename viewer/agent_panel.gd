@@ -22,6 +22,7 @@ var next_probe=0
 var login_pid=-1
 var confirm=ConfirmationDialog.new()
 var prefs=ConfigFile.new()
+var config=preload("res://agent_settings.gd").new()
 
 func install(d,layer,bar):
  desk=d
@@ -55,13 +56,15 @@ func install(d,layer,bar):
  provider.item_selected.connect(func(i):
   prefs.set_value("agent","index",i)
   prefs.save("user://agents.cfg")
-  question.clear()
+  config.redraw()
   check_login()
   refresh())
  tools.add_child(provider)
  d.chrome_button(provider,true)
  reset=d.button(tools,"Reset conversation",confirm.popup_centered)
  sign_in=d.button(tools,"Sign in",start_login)
+ config.shortcut=d.button(col,"Generation settings",config.show_options)
+ config.install(self,d)
  add_child(confirm)
  confirm.dialog_text="Forget this local chat and session link? The next message starts a new provider conversation. The board stays."
  confirm.confirmed.connect(func():submit(false,true))
@@ -155,6 +158,11 @@ func refresh():
  if saved:status.text="Reuses this PR conversation. "+status.text
  if account=="":status.text="Sign in to GitHub to use an agent."
  for b in [build,send,reset,provider]:b.disabled=job!="" or account==""
+ config.shortcut.disabled=job!=""
+ if not config.ready_to_send():
+  build.disabled=true
+  send.disabled=true
+  status.text="Check generation settings for "+provider.text+" availability."
  sign_in.visible=false
  if provider.text=="Claude" and account!="" and job=="" and claude_state!="connected":
   build.disabled=true
@@ -170,6 +178,7 @@ func refresh():
 
 func submit(render,forget=false):
  if job!="" or account=="" or account!=desk.login_seen:return
+ if not forget and not config.ready_to_send():return
  if not forget and provider.text=="Claude" and claude_state!="connected":return
  var text=question.text.strip_edges()
  if text=="" and not render and not forget:
@@ -187,7 +196,7 @@ func submit(render,forget=false):
   job=""
   status.text="Cannot create the local request."
   return
- file.store_string(JSON.stringify({"board":desk.current,"account":account,"provider":provider.text,"url":url,"build":render,"reset":forget,"question":text,"public":desk.github.session_token!=""}))
+ file.store_string(JSON.stringify({"settings":config.settings(),"board":desk.current,"account":account,"provider":provider.text,"url":url,"build":render,"reset":forget,"question":text,"public":desk.github.session_token!=""}))
  file.close()
  pid=OS.create_process("pythonw.exe",[script,ProjectSettings.globalize_path(job)],false)
  if pid<0:
@@ -198,7 +207,9 @@ func submit(render,forget=false):
 
 func _process(delta):
  if probe.is_started() and not probe.is_alive():
+  var prior=claude_state
   claude_state=probe.wait_to_finish()
+  if claude_state=="connected" and not config.ready_to_send() and prior!="connected":config.discover()
   if visible and provider.text=="Claude" and job=="":refresh()
  if visible and provider.text=="Claude" and job=="" and claude_state!="connected" and Time.get_ticks_msec()>=next_probe:
   check_login()

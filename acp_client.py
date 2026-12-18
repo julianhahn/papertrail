@@ -122,7 +122,7 @@ class Agent:
                 return text.strip()
             return result
 
-    def turn(self, prompt):
+    def initialize(self):
         init = self.call(
             "initialize",
             {
@@ -134,6 +134,38 @@ class Agent:
         caps = init["agentCapabilities"]
         if init["protocolVersion"] != 1 or not caps.get("loadSession"):
             raise RuntimeError("This adapter does not support persistent ACP sessions.")
+        return caps
+
+    def configure(self, sid, result, settings):
+        # A model change can replace the effort and speed menus.
+        for key in ("model", "effort", "fast"):
+            if key not in settings:
+                continue
+            option = options(result).get(key)
+            desired = settings[key]
+            if not option and key == "fast" and desired == "off":
+                continue
+            if not option or desired not in option["values"]:
+                raise RuntimeError(
+                    f"Unsupported {key} for this model. Choose another setting before sending."
+                )
+            if option["current"] != desired:
+                result = self.call(
+                    "session/set_config_option",
+                    {"sessionId": sid, "configId": option["id"], "value": desired},
+                )
+        actual = options(result)
+        for key, value in settings.items():
+            current = actual.get(key, {}).get(
+                "current", "off" if key == "fast" else None
+            )
+            if value != current:
+                raise RuntimeError(
+                    f"The adapter did not confirm {key}. No prompt was sent."
+                )
+
+    def turn(self, prompt, settings=None):
+        caps = self.initialize()
         path = self.folder / "session.json"
         params = {"cwd": str(self.folder / "work"), "mcpServers": []}
         if path.exists():
@@ -156,8 +188,11 @@ class Agent:
         else:
             self.progress("Opening the PR conversation…")
             save(path, {"id": None})
-            sid = self.call("session/new", params)["sessionId"]
+            result = self.call("session/new", params)
+            sid = result["sessionId"]
             save(path, {"id": sid})
+        if settings:
+            self.configure(sid, result, settings)
         self.progress("Reading the changes and preparing an explanation…")
         return self.call(
             "session/prompt",
@@ -173,3 +208,67 @@ class Agent:
             self.proc.kill()
             self.proc.wait()
         self.proc.stdout.close()
+
+
+def options(result):
+    fields = {
+        "model": "model",
+        "effort": "effort",
+        "reasoning_effort": "effort",
+        "fast-mode": "fast",
+        "fast": "fast",
+    }
+    menus = {}
+    for opt in result.get("configOptions", []):
+        key = fields.get(opt["id"])
+        if not key:
+            continue
+        values = {}
+        for group in opt.get("options", []):
+            for item in group.get("options", [group]):
+                values[item["value"]] = item["name"]
+        if values:
+            menus[key] = {
+                "id": opt["id"],
+                "current": opt["currentValue"],
+                "values": values,
+            }
+    return menus
+
+
+def discover(provider, folder):
+    (folder / "work").mkdir(parents=True, exist_ok=True)
+    agent = Agent(provider, folder, lambda _: None)
+    try:
+        agent.initialize()
+        state = agent.call("auth/status", {}, 12)["state"]
+        if state == "unknown" and provider == "Codex":
+            cli = shutil.which("codex")
+            if cli:
+                check = subprocess.run(
+                    [cli, "login", "status"],
+                    capture_output=True,
+                    check=False,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                    timeout=10,
+                )
+                if check.returncode == 0:
+                    state = "authenticated"
+        if state != "authenticated":
+            return {"status": "Sign in" if state != "unknown" else "Login unknown"}
+        result = agent.call("session/options", {"cwd": str(folder / "work")}, 25)
+        menus = options(result)
+        return {"status": "Ready" if "model" in menus else "No models", "menus": menus}
+    finally:
+        agent.close()
+
+
+if __name__ == "__main__":
+    import sys
+
+    destination = Path(sys.argv[2]).resolve()
+    try:
+        output = discover(sys.argv[1], destination.parent / sys.argv[1])
+    except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired):
+        output = {"status": "Unavailable"}
+    save(destination, output)

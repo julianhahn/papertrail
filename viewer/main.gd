@@ -714,6 +714,8 @@ func show_folders():
  library=true
  if not agent_panel.visible or not current.is_empty():agent_panel.context("")
  agent_panel.launch.hide()
+ agent_panel.config.summary.show()
+ help.hide()
  current=""
  version=""
  pages=[]
@@ -838,6 +840,8 @@ func enter_folder(id):
  clear_layout()
  archive.hide()
  library=false
+ agent_panel.config.summary.hide()
+ help.show()
  filters.hide()
  heading.show()
  Input.set_default_cursor_shape(Input.CURSOR_ARROW)
@@ -1006,6 +1010,7 @@ func _ready():
  help.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  help.add_theme_font_size_override("font_size",14)
  bottom.add_child(help)
+ agent_panel.config.footer(bottom)
  button(bottom," - ",func():zoom(1.2,get_viewport().size*0.5))
  bottom.add_child(zoom_label)
  button(bottom," + ",func():zoom(0.82,get_viewport().size*0.5))

@@ -24,6 +24,13 @@ uses pythonw.exe from PATH. Sign in to Codex through its CLI. When you select Cl
 For private PRs, sign in to gh with the same account as Papertrail. A browser-only
 session reads public patches from GitHub without forwarding its login token.
 
+Click **ACP** in the desk footer to see provider availability and select a model,
+reasoning effort and Fast mode when offered. Papertrail requests session options
+without creating a conversation. Use **Refresh** after changing logins. Settings
+are saved separately for each provider. The adapter must confirm your selection
+before Papertrail sends a prompt, including when you resume an existing chat.
+A model switch may change which combinations the provider accepts.
+
 Open a PR folder, choose Codex or Claude and click **Create overview**.
 Saved folders open locally. Use **Ask about PR** to bring back the conversation.
 **Ask** only adds a reply. **Update overview** rebuilds the generated board from the
