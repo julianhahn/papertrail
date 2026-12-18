@@ -531,6 +531,10 @@ func trace_to(n):
 			return
 
 
+func set_window_title(subject):
+	get_window().title = subject + "   /   Papertrail"
+
+
 func switch_view(next):
 	flow.reset(next)
 	filters.visible = library
@@ -610,7 +614,7 @@ func show_folders():
 	if searching:
 		info.text = "  Looking for pull requests…"
 	help.text = "" if searching else "Click to open    /    Scroll to zoom"
-	DisplayServer.window_set_title("Project folders   /   Papertrail")
+	set_window_title("Project folders")
 	var cols = mini(groups.size(), 4)
 	var num_rows = ceili(mini(groups.size(), 12) / 4.0)
 	for i in groups.size():
@@ -981,7 +985,7 @@ func load_project(id, reset, prepared = null):
 	version = d.version
 	overview_title = d.title
 	heading.text = d.title
-	DisplayServer.window_set_title(d.title + "   /   Papertrail")
+	set_window_title(d.title)
 	trace = d.get("trace", [])
 	trace_reset()
 	if d.get("format", "") == "file-diff-v1":
