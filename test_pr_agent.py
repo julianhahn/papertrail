@@ -169,6 +169,19 @@ class TestPR(unittest.TestCase):
         ):
             pr_agent.evidence({"url": URL, "public": False, "account": "example"})
 
+    def test_signed_out_before_fetch(self):
+        with (
+            patch.object(
+                pr_agent,
+                "check_claude",
+                side_effect=RuntimeError("Authentication required"),
+            ),
+            patch.object(pr_agent, "evidence") as read_pr,
+            self.assertRaises(RuntimeError),
+        ):
+            pr_agent.perform({"provider": "Claude"}, None, lambda text: None)
+        read_pr.assert_not_called()
+
     def test_bad_line(self):
         with self.assertRaises(KeyError):
             pr_agent.project(

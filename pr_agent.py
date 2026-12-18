@@ -3,6 +3,7 @@
 import hashlib
 import json
 import re
+import shutil
 import subprocess
 import sys
 import urllib.request
@@ -210,7 +211,25 @@ def project(req, pr, sources, plan):
     return result
 
 
+def check_claude():
+    local = Path.home() / ".local/bin/claude.exe"
+    cli = str(local) if local.is_file() else shutil.which("claude")
+    if not cli:
+        raise RuntimeError("Install Claude Code first.")
+    status = subprocess.run(
+        [cli, "auth", "status"],
+        capture_output=True,
+        check=False,
+        timeout=12,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
+    if status.returncode or not json.loads(status.stdout).get("loggedIn"):
+        raise RuntimeError("Authentication required for Claude Code.")
+
+
 def perform(req, folder, progress, factory=Agent):
+    if req["provider"] == "Claude":
+        check_claude()
 
     progress("Checking the PR revisions and reading changes…")
     pr, files = evidence(req)

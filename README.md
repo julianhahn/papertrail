@@ -20,7 +20,7 @@ Pass the path to the Godot console executable if it is outside PATH. The demo op
 
 Install Node.js 22 or newer and run `npm ci --ignore-scripts` beside the executable.
 Keep the Python files, renderer dependencies and node_modules there. The bridge
-uses pythonw.exe from PATH. Sign in to Codex or Claude Code with the provider's CLI.
+uses pythonw.exe from PATH. Sign in to Codex through its CLI. When you select Claude, Papertrail checks Claude Code locally and offers browser sign-in if needed.
 For private PRs, sign in to gh with the same account as Papertrail. A browser-only
 session reads public patches from GitHub without forwarding its login token.
 
