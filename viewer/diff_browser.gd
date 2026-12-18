@@ -115,7 +115,7 @@ func open(scene, path, prepared):
 	desk.plates = table.boards
 	desk.environment.scale = Vector3(table.scale_factor, 1, table.scale_factor)
 	show()
-	desk.overview_info = "  " + revision + "    /    Double-click to read    /    ← → to browse"
+	desk.overview_info = "  " + revision + "    /    Space to move    /    Double-click to read"
 	if not warnings.is_empty():
 		desk.overview_info += "    /    %d incomplete patches" % warnings.size()
 	desk.fit()

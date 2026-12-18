@@ -5,9 +5,9 @@ const Print = preload("res://diff_print.gd")
 const POINTS = 14.0
 const WIDTH = POINTS * 25.4 / 72.0 * 15.4 / 2000.0 * 1920.0 / 29.0
 const UNIT = WIDTH / 1920.0
-const GAP = .084
-const HEADER = .59
-const PAD = .12
+const GAP = .125
+const HEADER = .78
+const PAD = .16
 const ATLAS_COLUMNS = 8
 const ATLAS_COUNT = 64
 const DETAIL_LIMIT = 16
@@ -136,45 +136,19 @@ func pack(target, apply):
 	return Vector2(width, height)
 
 
-func draw_board(board):
-	var mesh = BoxMesh.new()
-	mesh.size = Vector3(board.w, .034, board.h)
-	var stock = StandardMaterial3D.new()
-	stock.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	stock.albedo_color = Color(Print.STOCK[int(board.group) % Print.STOCK.size()])
-	var node = Node3D.new()
-	layer.add_child(node)
-	node.position = Vector3(board.x, 0, board.z)
-	renderer.piece(node, mesh, stock, .023)
-	var label = Label3D.new()
-	label.text = board.title + "   /   " + str(int(board.files))
-	label.font_size = 72
-	label.outline_size = 0
-	label.modulate = Color("152f33")
-	label.pixel_size = minf(
-		.0051,
-		(
-			(board.w - .3)
-			/ maxf(1., ThemeDB.fallback_font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 72).x)
-		)
-	)
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	label.rotation.x = -PI / 2
-	label.position = Vector3(-board.w * .5 + PAD, .045, -board.h * .5 + HEADER * .5)
-	node.add_child(label)
-
-
 func mount(parent, printer):
 	renderer = printer
 	layer = Node3D.new()
 	parent.add_child(layer)
+	var stock = preload("res://desk_stationery.gd").new()
 	for board in boards:
-		draw_board(board)
+		stock.board(layer, board, HEADER, PAD)
 	# A single sheet can exceed the GPU texture limit. Join the strips without margins.
 	for file in pages:
 		var sheet = Node3D.new()
 		sheet.position = Vector3(file.x, 0, file.z)
 		layer.add_child(sheet)
+		stock.sheet(sheet, file)
 		nodes.append(sheet)
 	for start in range(0, tiles.size(), ATLAS_COUNT):
 		var batch = tiles.slice(start, start + ATLAS_COUNT)

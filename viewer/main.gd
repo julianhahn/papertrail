@@ -474,6 +474,8 @@ func pick_action(id):
 
 
 func clear_layout():
+	move_mode = false
+	drag = false
 	browser.clear()
 	if reader.card:
 		reader.clear()
@@ -766,6 +768,9 @@ var dist = 13.0
 var angle = 0.56
 var offset = 0.0
 var drag = false
+var move_mode = false
+var prior_status = ""
+const MOVE_HINT = "  Move    /    Click or press Space to stop"
 var tab_index = 0
 var timer = 0.0
 var plane = Plane(Vector3.UP, 0.07)
@@ -1055,7 +1060,7 @@ func fit(lean = true):
 		heading.text = overview_title
 		info.text = overview_info
 	if lean:
-		angle = .34 if library else .56
+		angle = 0. if browser.visible else (.34 if library else .56)
 	offset = 0
 	aim = Vector3(0, 0, .39 if angle > 0 else 0)
 	dist = fit_distance()
@@ -1095,7 +1100,7 @@ func focus(i):
 	if browser.visible:
 		browser.highlight(i)
 	offset = 0
-	angle = .24
+	angle = 0. if browser.visible else .24
 	aim = Vector3(p.x, 0, p.z + .05)
 	var visible_height = minf(p.h, 1.39) if browser.visible else p.h
 	aim.z -= (p.h - visible_height) * .5
@@ -1106,7 +1111,7 @@ func inspect_board(q):
 	if browser.visible:
 		browser.highlight_group(q)
 	offset = 0
-	angle = .14
+	angle = 0. if browser.visible else .14
 	aim = Vector3(q.x, 0, q.z)
 	dist = max(q.h * 1.65, q.w * 1.55 / aspect())
 	if q.id != "@key":
@@ -1179,6 +1184,21 @@ func _unhandled_input(e):
 		if e.pressed and e.keycode == KEY_ESCAPE:
 			agent_panel.hide()
 		return
+	if browser.visible and e is InputEventKey and e.pressed and not e.echo:
+		if e.keycode == KEY_SPACE or (move_mode and e.keycode == KEY_ESCAPE):
+			move_mode = not move_mode
+			return
+		move_mode = false
+	if (
+		browser.visible
+		and move_mode
+		and e is InputEventMouseButton
+		and e.pressed
+		and e.button_index == MOUSE_BUTTON_LEFT
+	):
+		move_mode = false
+		drag = false
+		return
 	if browser.visible and e is InputEventKey and e.pressed and e.ctrl_pressed and e.keycode == KEY_P:
 		browser.open_files()
 		return
@@ -1240,7 +1260,7 @@ func _unhandled_input(e):
 								break
 		elif e.pressed and e.button_index in [4, 5]:
 			zoom(pow(.84, e.factor if e.button_index == 4 else -e.factor), e.position)
-	if e is InputEventMouseMotion and drag and e.button_mask != 0:
+	if e is InputEventMouseMotion and (move_mode or (drag and e.button_mask != 0)):
 		var a = hit(e.position - e.relative)
 		var b = hit(e.position)
 		if a != null and b != null:
@@ -1262,6 +1282,18 @@ func _unhandled_input(e):
 
 
 func _process(delta):
+	if browser.visible:
+		if not get_window().has_focus() or browser.picker.visible:
+			move_mode = false
+		if Input.get_mouse_button_mask() == 0:
+			drag = false
+		var moving = move_mode or drag
+		Input.set_default_cursor_shape(Input.CURSOR_MOVE if moving else Input.CURSOR_DRAG)
+		if move_mode and info.text != MOVE_HINT:
+			prior_status = info.text
+			info.text = MOVE_HINT
+		elif not move_mode and info.text == MOVE_HINT:
+			info.text = prior_status
 	if pin_tip.visible and (get_viewport().gui_get_hovered_control() != null or not get_window().has_focus()):
 		pin_tip.hide()
 		Input.set_default_cursor_shape(Input.CURSOR_ARROW)

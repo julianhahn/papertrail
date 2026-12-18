@@ -209,7 +209,8 @@ func _process(delta):
 			)
 			motion.tween_property(desk.environment, "scale", Vector3(factor, 1, factor), .7)
 			motion.tween_property(desk, "dist", desk.fit_distance() * factor, .7)
-			motion.tween_property(desk, "aim", Vector3(0, 0, .39) * factor, .7)
+			motion.tween_property(desk, "aim", Vector3.ZERO, .7)
+			motion.tween_property(desk, "angle", 0., .7)
 			motion.tween_property(folder, "position", folder.position * Vector3(factor, 1, factor), .7)
 			motion.tween_property(folder, "scale", folder.scale * factor, .7)
 			delay = .72
