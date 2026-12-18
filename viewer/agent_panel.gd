@@ -191,7 +191,7 @@ func refresh():
   transcript.add_text(msg.question+"   /   "+msg.head.left(8)+"\n")
   transcript.pop()
   transcript.add_text(msg.answer+"\n\n")
- build.text="Update overview" if desk.mapping.has(url) or not desk.library else "Create overview"
+ build.text="Update overview" if desk.mapping.has(url) or desk.current!="" else "Create overview"
  status.text="Your request shares PR details, the diff, the board outline and your question with the selected agent."
 
  if account=="":status.text="Sign in to GitHub to use an agent."
@@ -212,6 +212,16 @@ func refresh():
     sign_in.visible=true
     sign_in.disabled=login_pid>0 and OS.is_process_running(login_pid)
     status.text="Complete sign-in in your browser." if sign_in.disabled else "Claude Code is signed out. Sign in here or run claude auth login."
+
+func generate_when_ready():
+ var target=url
+ var selected=provider
+ while visible and url==target and provider==selected and job=="":
+  if config.pending.has(provider) or (provider=="Claude" and claude_state=="checking"):
+   await get_tree().process_frame
+   continue
+  if not build.disabled:submit(true)
+  return
 
 func submit(render,forget=false):
  if job!="" or account=="" or account!=desk.login_seen:return

@@ -450,6 +450,7 @@ var handwriting=SystemFont.new()
 var kraft=[preload("res://kraft0.jpg"),preload("res://kraft1.jpg"),preload("res://kraft2.jpg"),preload("res://kraft3.jpg")]
 const Clip=preload("res://github_clip.gd")
 var pin_tip=Label.new()
+var reader=preload("res://folder_reader.gd").new()
 var agent_panel=preload("res://agent_panel.gd").new()
 func folder_card(pile,r):
  var obj=Node3D.new()
@@ -462,6 +463,7 @@ func folder_card(pile,r):
  for j in 3:
   var leaf=part(obj,Vector3(.026,.00565+j*.00185,-.013),Vector3(.971,.00165,1.27),solid(["d6c6a9","f7f1dc","e5d8bd"][j]))
   leaf.rotation.y=.009*(j-1)
+ var first_front=obj.get_child_count()
  part(obj,Vector3(0,.032,0),Vector3(1,.008,1.284),stock)
  var mesh=PlaneMesh.new()
  mesh.size=Vector2(1,1.284)
@@ -489,6 +491,7 @@ func folder_card(pile,r):
   var tag="REVIEW" if r.get("requested",false) else ("DRAFT" if r.isDraft else "OPEN")
   stamp(obj,ci,int(r.number))
   archive_tab(obj,r)
+  obj.get_child(-1).name="FileTab"
   caption(obj,tag,-.302,-.518,59,"332719",367,1,true)
   if ci[1]=="ba352d":
    caption(obj,ci[0] if ci[0]!="CI FAILED" else "See GitHub checks",.02,-.37,53,"791e15",940,1,true)
@@ -505,6 +508,14 @@ func folder_card(pile,r):
   Clip.attach(obj)
  var cover=instance(mesh,m,Vector3(0,.037,0))
  cover.reparent(obj,false)
+ if r.has("number"):
+  var front=obj.get_children().slice(first_front)
+  var spine=Node3D.new()
+  spine.name="Spine"
+  obj.add_child(spine)
+  spine.position=Vector3(-.5,.032,0)
+  for piece in front:
+   if piece.name!="FileTab":piece.reparent(spine,true)
  return obj
 
 var by_author=false
@@ -659,14 +670,18 @@ func pick_action(id):
  if id=="@previous":cycle(-1)
  elif id=="@next":cycle(1)
  elif id.begins_with("local:"):enter_folder(id.trim_prefix("local:"))
- elif mapping.has(id):enter_folder(mapping[id])
+
  elif id.begins_with("@clip:https://github.com/"):
   pin_tip.hide()
   OS.shell_open(id.trim_prefix("@clip:"))
  elif id.begins_with("https://github.com/"):
-  agent_panel.open_pr(id)
+  for pile in piles:
+   if pile.rows[pile.index].url==id:
+    reader.open(pile)
+    return
 
 func clear_layout():
+ if reader.card:reader.clear()
  finish_returns()
  pin_tip.hide()
  if arrangement:arrangement.kill()
@@ -835,6 +850,10 @@ func under_mouse(pt):
  hover=-1
  for a in actions:a.node.hide()
  return ""
+func close_folder():
+ if reader.card:reader.close()
+ else:show_folders()
+
 func enter_folder(id):
  if not id in projects:return
  clear_layout()
@@ -940,7 +959,7 @@ func _ready():
  title.add_theme_font_size_override("font_size",14)
  title.modulate=Color("f6e4be")
  bar.add_child(title)
- back=button(bar,"Close folder",show_folders)
+ back=button(bar,"Close folder",close_folder)
  trace_prev=button(bar,"<",func():trace_to(step_index-1))
  trace_btn=button(bar,"Follow write",func():trace_to(step_index+1))
  trace_reset()
@@ -1005,6 +1024,8 @@ func _ready():
  info.clip_text=true
  info.add_theme_font_size_override("font_size",14)
  bottom.add_child(info)
+ add_child(reader)
+ reader.install(self,layer)
  help.text="Drag to pan    /    Scroll to zoom    /    Double-click a sheet"
  help.clip_text=true
  help.custom_minimum_size.x=315
@@ -1056,6 +1077,7 @@ func poll():
    else:load_project(id,false)
    ack()
    return
+ if reader.card:return
  if not library and current in ids:
   load_project(current,false)
   return
@@ -1230,6 +1252,12 @@ func link(a,b,caption):
   tag.position=mid+Vector3.UP*.023
   content.add_child(tag)
 func fit(lean=true):
+ if reader.card:
+  aim=reader.center()
+  dist=reader.distance()
+  offset=reader.card.global_rotation.y
+  angle=.16 if lean else 0.
+  return
  trace_reset()
  if not library:
   heading.text=overview_title
@@ -1304,6 +1332,7 @@ func _unhandled_input(e):
  if agent_panel.visible and e is InputEventKey:
   if e.pressed and e.keycode==KEY_ESCAPE:agent_panel.hide()
   return
+ if reader.pointer(e):return
  if not library and e is InputEventMouseButton and e.button_index==1:
   var url=note_url(e.position)
   if e.pressed:
@@ -1346,7 +1375,7 @@ func _unhandled_input(e):
   if a!=null and b!=null:aim+=a-b
  if e is InputEventKey and e.pressed:
   if e.keycode==KEY_F:fit()
-  if e.keycode==KEY_ESCAPE and not library:show_folders()
+  if e.keycode==KEY_ESCAPE and not library:close_folder()
   if library and not e.echo:
    if e.keycode==KEY_LEFT:cycle(-1)
    if e.keycode==KEY_RIGHT:cycle(1)
@@ -1361,6 +1390,7 @@ func _process(delta):
  archive.searching=github.state=="checking" or feed.active!=0 or feed.pending
  if library and archive.visible and github.state!="checking" and github.account=="" and login_seen=="":show_folders()
  if github.account!=login_seen:
+  if reader.card:reader.close()
   login_seen=github.account
   restore_repo()
   reset_feed()

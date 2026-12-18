@@ -35,9 +35,16 @@ func pump():
  pending=false
  if owner_login=="" or source=="Local":return
  active=generation
+ var variables=request_data()
+ dispatch(variables)
+
+func request_data():
  var filter="author:@me" if source=="My PRs" else "review-requested:@me"
  var variables={"term":"is:open is:pr "+filter+" sort:created-desc","cursor":cursor if cursor!="" else null}
  query='query($term:String!,$cursor:String){viewer{login} search(type:ISSUE,query:$term,first:25,after:$cursor){pageInfo{hasNextPage endCursor} nodes{... on PullRequest{createdAt updatedAt author{login avatarUrl(size:96)} commits(last:1){nodes{commit{statusCheckRollup{state contexts(first:100){nodes{... on CheckRun{name conclusion} ... on StatusContext{context state}} pageInfo{hasNextPage endCursor}}}}}} number title url isDraft repository{nameWithOwner} headRepository{nameWithOwner} headRefName baseRefName}}}}'
+ return variables
+
+func dispatch(variables):
  if access.token()!="":
   var err=http.request("https://api.github.com/graphql",["Authorization: Bearer "+access.token(),"Content-Type: application/json","User-Agent: Papertrail"],HTTPClient.METHOD_POST,JSON.stringify({"query":query,"variables":variables}))
   if err!=OK:finish("")
@@ -45,11 +52,13 @@ func pump():
 
 func run(path,q,variables):
  var out=[]
- var args=["api","--hostname","github.com","graphql","-f","query="+q,"-f","term="+variables.term]
- if variables.cursor!=null:args.append_array(["-f","cursor="+variables.cursor])
+ var args=["api","--hostname","github.com","graphql","-f","query="+q,"--jq","tojson | @base64"]
+ for key in variables:
+  if variables[key]!=null:args.append_array(["-F" if variables[key] is int else "-f",key+"="+str(variables[key])])
  var status=OS.execute(path,args,out,false,false)
 
- return "".join(out) if status==0 else ""
+ # Preserve Unicode through the Windows process output code page.
+ return Marshalls.base64_to_utf8("".join(out).strip_edges()) if status==0 else ""
 
 func receive(result,status,_headers,body):
  finish(body.get_string_from_utf8() if result==HTTPRequest.RESULT_SUCCESS and status==200 else "")
@@ -64,7 +73,10 @@ func finish(raw):
  if not parsed is Dictionary or parsed.has("errors") or not parsed.get("data") is Dictionary or parsed.data.viewer.login!=owner_login:
   loaded.emit([],"GitHub request failed. Refresh to retry.")
   return
- var result=parsed.data.search
+ consume(parsed.data)
+
+func consume(data):
+ var result=data.search
  for item in result.nodes:
   if item is Dictionary and item.has("url") and item.url.begins_with("https://github.com/"):
    item.requested=source=="Reviews"

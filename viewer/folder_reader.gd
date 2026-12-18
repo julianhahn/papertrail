@@ -1,0 +1,304 @@
+extends Node
+const PAPER = Vector2(0.938, 1.214)
+const LINES = 20
+var desk
+var feed = preload("res://folder_details.gd").new()
+var card
+var hinge
+var row
+var left
+var right
+var sheet
+var motion
+var view
+var hot = false
+var pressed = false
+var turning = false
+var hint = Label.new()
+var controls = HBoxContainer.new()
+var page_buttons =[]
+
+
+func install(d, layer):
+ desk = d
+ add_child(feed)
+ feed.loaded.connect(display)
+ layer.add_child(hint)
+ hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+ hint.add_theme_stylebox_override("normal", desk.style("12232b", 6))
+ hint.add_theme_font_size_override("font_size", 14)
+ hint.hide()
+ desk.bottom.add_child(controls)
+ controls.hide()
+ for index in 2:
+  var group = HBoxContainer.new()
+  controls.add_child(group)
+  var prev = desk.button(group, "‹", step.bind(index, -1))
+  var label = Label.new()
+  label.add_theme_font_size_override("font_size", 13)
+  group.add_child(label)
+  var next = desk.button(group, "›", step.bind(index, 1))
+  page_buttons.append([group, prev, label, next])
+ desk.button(controls, "↻", reload_details).tooltip_text = "Refresh PR details"
+
+func reload_details():
+ if card and not turning:
+  right.badge.text = ""
+  show_text(left, "Loading description…")
+  show_text(right, "Checking GitHub…")
+  feed.inspect(desk.github, row)
+
+func label_at(surface, rect, text, size, color):
+ var label = Label.new()
+ surface.add_child(label)
+ label.position = rect.position
+ label.size = rect.size
+ label.text = text
+ label.add_theme_font_size_override("font_size", size)
+ label.add_theme_color_override("font_color", Color(color))
+ label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+ label.clip_text = true
+ return label
+
+func page(parent, is_left):
+ var surface = SubViewport.new()
+ parent.add_child(surface)
+ surface.size = Vector2i(1200, 1554)
+ surface.disable_3d = true
+ surface.render_target_update_mode = SubViewport.UPDATE_ONCE
+ var bg = ColorRect.new()
+ surface.add_child(bg)
+ bg.size = surface.size
+ bg.color = Color("fff9e9")
+ var ink = "225446" if is_left else "934222"
+ for y in[156, 1395]:
+  var line = ColorRect.new()
+  surface.add_child(line)
+  line.position = Vector2(76, y)
+  line.size = Vector2(1048, 4)
+  line.color = Color("d4c6a9")
+ var head = label_at(surface, Rect2(204 if is_left else 76, 60, 900, 82), "Description" if is_left else "Checks & review", 57, ink)
+ var badge = label_at(surface, Rect2(700, 68, 422, 76), "", 39, "225446")
+ badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+ var body = label_at(surface, Rect2(76, 190, 1048, 1190), "", 39, "242c2d")
+ body.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+ body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+ body.add_theme_constant_override("line_spacing", 5)
+ body.max_lines_visible = LINES
+ var footer = label_at(surface, Rect2(76, 1436, 885, 72), "", 36, ink)
+ var m = desk.solid("ffffff")
+ m.albedo_texture = surface.get_texture()
+ m.cull_mode = BaseMaterial3D.CULL_DISABLED
+ var mesh = PlaneMesh.new()
+ mesh.size = PAPER
+ var node = desk.instance(mesh, m, Vector3.ZERO)
+ node.reparent(parent, false)
+ if not is_left:
+  sheet = node
+  var shader = Shader.new()
+  shader.code = """
+shader_type spatial;
+render_mode unshaded,cull_disabled;
+uniform sampler2D paper:source_color;
+uniform float lift=0.;
+uniform float flip=0.;
+varying float curl;
+void vertex(){
+ float reach=.135+.068*lift;
+ float d=max(0.,reach-dot(vec2(1.)-UV,vec2(.938,1.214)));
+ curl=d/reach;
+ float bend=2.55*curl;
+ float radius=reach/3.606;
+ VERTEX.xz-=vec2(.5*(d-sin(bend)*radius*1.414));
+ VERTEX.y+=radius*(1.-cos(bend));
+ float u=UV.x;
+ float a=flip*3.14159;
+ VERTEX.x=-.469+.938*u*cos(a)-.12*sin(a)*sin(3.14159*u)+(VERTEX.x-(u-.5)*.938)*cos(a);
+ VERTEX.y+=.938*u*sin(a)+.11*sin(a)*sin(3.14159*u)+flip*u*.18;
+}
+void fragment(){
+ vec3 face=texture(paper,UV).rgb;
+ ALBEDO=(FRONT_FACING?face:vec3(.87,.75,.49))*(1.-.25*sin(curl*3.14));
+}
+"""
+  mesh.subdivide_width = 55
+  mesh.subdivide_depth = 64
+  var mat = ShaderMaterial.new()
+  mat.shader = shader
+  mat.set_shader_parameter("lift",0.)
+  mat.set_shader_parameter("flip",0.)
+  mat.set_shader_parameter("paper", surface.get_texture())
+  node.material_override = mat
+  node.extra_cull_margin = 2.0
+ return {"surface": surface, "body": body, "head": head, "badge": badge, "footer": footer, "index": 0, "total": 1, "left": is_left }
+
+func show_text(side, text):
+ side.body.lines_skipped = 0
+ side.body.text = text
+ side.index = 0
+ side.total = maxi(1, ceili(float(side.body.get_line_count()) / LINES))
+ paginate(side)
+
+func paginate(side):
+ side.body.lines_skipped = side.index * LINES
+ var buttons = page_buttons[0 if side.left else 1]
+ buttons[0].visible = side.total > 1
+ buttons[1].disabled = side.index == 0
+ buttons[3].disabled = side.index + 1 >= side.total
+ var count = "%d / %d" %[side.index + 1, side.total]
+ buttons[2].text =("PR " if side.left else "Review ") + count
+ side.footer.text =("@" +(row.author.login if row.author else "deleted") + "    /    " + row.createdAt.left(10) if side.left else("Open map" if desk.mapping.has(row.url) else "Generate map") + "   →") +("      " + count if side.total > 1 else "")
+ side.surface.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+func step(index, delta):
+ var side = left if index == 0 else right
+ side.index = clampi(side.index + delta, 0, side.total - 1)
+ paginate(side)
+
+func display(threads, error):
+ if not card: return
+ if error != "":
+  show_text(left, error)
+  show_text(right, "Unable to verify checks or review threads. Use ↻ to retry.")
+  return
+ show_text(left, feed.description if feed.description != "" else "No description provided.")
+ var ci = {"SUCCESS": "Passed", "FAILURE": "Failed", "ERROR": "Error", "PENDING": "Pending", "EXPECTED": "Expected", "": "No checks reported" }.get(feed.ci, feed.ci)
+ right.badge.text = "CI   /   " + ci
+ right.badge.add_theme_color_override("font_color", Color("206548" if feed.ci == "SUCCESS" else("b33825" if not feed.checks.is_empty() else "77552f")))
+ var lines =[]
+ if not feed.checks.is_empty(): lines.append("Failed checks   /   " + str(feed.checks.size()))
+ for failure in feed.checks: lines.append("•  " + failure)
+ if not lines.is_empty(): lines.append("")
+ if not threads.is_empty(): lines.append("Unresolved threads   /   " + str(threads.size()))
+ if threads.is_empty(): lines.append("No unresolved review comments.")
+ for thread in threads:
+  var comments = thread.comments.nodes
+  var n = thread.line if thread.line != null else thread.originalLine
+  lines.append("")
+  lines.append(thread.path +("    L" + str(int(n)) if n != null else ""))
+  if comments.is_empty(): continue
+  var first = comments[0]
+  lines.append("@" +(first.author.login if first.author else "deleted") + "   " + first.bodyText)
+  if thread.comments.totalCount == 2: lines.append("+1 reply on GitHub")
+  elif thread.comments.totalCount > 2: lines.append("+%d replies on GitHub" %[thread.comments.totalCount - 1])
+ show_text(right, "\n".join(lines))
+
+func open(pile):
+ if desk.arrangement and desk.arrangement.is_running(): desk.arrangement.custom_step(2.0)
+ desk.settle_pile(pile)
+ row = pile.rows[pile.index]
+ card = pile.cards[0]
+ view =[desk.aim, desk.angle, desk.dist, desk.offset]
+ desk.library = false
+ desk.filters.hide()
+ desk.heading.show()
+ desk.back.show()
+ desk.pin_tip.hide()
+ desk.archive.hide()
+ desk.agent_panel.hide()
+ desk.agent_panel.context(row.url)
+ desk.agent_panel.launch.hide()
+ desk.overview_title = "#%d   /   %s" %[row.number, row.title]
+ desk.heading.text = desk.overview_title
+ desk.overview_info = "  " + row.repository.nameWithOwner
+ desk.info.text = desk.overview_info
+ controls.show()
+ for a in desk.actions: a.node.hide()
+ pile.count.hide()
+ Input.set_default_cursor_shape(Input.CURSOR_ARROW)
+ hinge = card.get_node("Spine")
+ var inside = Node3D.new()
+ hinge.add_child(inside)
+ inside.position = Vector3(0.5, - 0.008, 0)
+ inside.rotation.z = PI
+ left = page(inside, true)
+ var top = Node3D.new()
+ card.add_child(top)
+ top.position = Vector3(0.013, 0.015, - 0.006)
+ right = page(top, false)
+ reload_details()
+ motion = desk.create_tween().set_parallel().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+ motion.tween_property(hinge, "rotation:z", 2.91, 0.62).set_delay(0.1)
+ motion.tween_property(desk, "aim", center(), 0.75)
+ motion.tween_property(desk, "dist", distance(), 0.75)
+ motion.tween_property(desk, "angle", 0.16, 0.75)
+ motion.tween_property(desk, "offset", card.global_rotation.y, 0.75)
+
+func center():
+ return card.to_global(Vector3(- 0.48, 0.08, - 0.028))
+
+func distance():
+ return card.global_basis.x.length() * maxf(2.28, 2.95 / desk.aspect())
+
+func close():
+ if not card: return
+ if motion: motion.kill()
+ var restore = view
+ clear()
+ desk.show_folders()
+ desk.aim = restore[0]
+ desk.angle = restore[1]
+ desk.dist = restore[2]
+ desk.offset = restore[3]
+ desk.camera()
+
+func clear():
+ if motion: motion.kill()
+ feed.dismiss()
+ card = null
+ hint.hide()
+ controls.hide()
+ hot = false
+ pressed = false
+ turning = false
+ Input.set_default_cursor_shape(Input.CURSOR_ARROW)
+
+func pointer(e):
+ if not card or not e is InputEventMouse or turning or desk.agent_panel.visible: return false
+ var origin = desk.cam.project_ray_origin(e.position)
+ var ray = desk.cam.project_ray_normal(e.position)
+ var pos = Plane(Vector3.UP, sheet.global_position.y).intersects_ray(origin, ray)
+ var local = sheet.to_local(pos) if pos != null else Vector3.ZERO
+ var over = local.x > 0.245 and local.z > 0.38 and local.x < 0.49 and local.z < 0.63
+ if hot != over:
+  hot = over
+  desk.create_tween().tween_method(_animate.bind(sheet.material_override,"lift"),sheet.material_override.get_shader_parameter("lift"), 1.0 if hot else 0.0, 0.16)
+  Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if hot else Input.CURSOR_ARROW)
+  hint.visible = hot
+ if hot:
+  hint.text = "Open saved map and chat" if desk.mapping.has(row.url) else "Send PR and diff to " + desk.agent_panel.provider + " to create map"
+  hint.reset_size()
+  hint.position =(e.position + Vector2(12, 13)).min(desk.get_viewport().get_visible_rect().size - hint.size - Vector2(6, 6))
+ if e is InputEventMouseButton and e.button_index == 1:
+  if e.pressed: pressed = hot and not e.double_click
+  elif pressed:
+   pressed = false
+   if hot: turn()
+   return true
+  return hot
+ return false
+
+func turn():
+ turning = true
+ hint.hide()
+ Input.set_default_cursor_shape(Input.CURSOR_ARROW)
+ if motion: motion.kill()
+ motion = desk.create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+ motion.tween_method(_animate.bind(sheet.material_override,"flip"),sheet.material_override.get_shader_parameter("flip"), 1.0, 0.55)
+ motion.tween_callback(begin_map)
+
+func begin_map():
+ var url = row.url
+ if desk.mapping.has(url):
+  desk.enter_folder(desk.mapping[url])
+  desk.agent_panel.open_pr(url)
+ else:
+  turning = false
+  sheet.material_override.set_shader_parameter("flip", 0.0)
+  sheet.material_override.set_shader_parameter("lift", 0.0)
+  hot = false
+  desk.agent_panel.open_pr(url)
+  desk.agent_panel.generate_when_ready()
+
+func _animate(value, mat, key):
+ mat.set_shader_parameter(key, value)
