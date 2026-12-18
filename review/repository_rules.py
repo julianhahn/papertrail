@@ -5,7 +5,7 @@ import re
 from collections import defaultdict
 from pathlib import PurePosixPath
 
-VERSION = 3
+VERSION = 4
 ROLES = {
     "frontend-web": ("Web app", "Browser · web UI and client logic"),
     "frontend-mobile": ("Mobile app", "Native mobile client"),
@@ -85,9 +85,17 @@ def app_consumers(packages):
     return result
 
 
+def display_name(name):
+    acronyms = {"api", "ai", "cli", "sdk", "ui", "http", "rpc"}
+    return " ".join(
+        part.upper() if part.lower() in acronyms else part.capitalize()
+        for part in re.split("[-_]+", name)
+    )
+
+
 def describe(root, package, readme, conventions):
     name = root.split("/")[-1]
-    title = name.replace("-", " ").replace("_", " ").title()
+    title = display_name(name)
     role, source = runtime_role(package, name, conventions)
     if source == "package.json":
         source = root + "/package.json"
@@ -110,7 +118,7 @@ def describe(root, package, readme, conventions):
             return title, "Mastra service · agent runtime", root + "/README.md"
         return title, "Application entry point", root + "/"
     if role == "backend-service" and service_entry(package):
-        label = name.removesuffix("-backend-service").replace("-", " ").title()
+        label = display_name(name.removesuffix("-backend-service"))
         return (
             label,
             "Separate service entry point · start script",
@@ -144,12 +152,17 @@ def discover(repo, revision, paths, docs):
         for path, raw in docs.items()
         if path.endswith("/package.json")
     }
+    root_package = manifest(docs.get("package.json", "{}"))
+    root_role, _ = runtime_role(root_package, "", {})
     consumers = app_consumers(packages)
     rules = {}
     for root in sorted(set(package_roots(paths))):
         package = packages.get(root, {})
         readme = markdown.get(root + "/README.md", "")
         component, context, evidence = describe(root, package, readme, conventions)
+        if root_role and root in {"src", "test", "tests"} and root not in packages:
+            component, context = ROLES[root_role]
+            evidence = "package.json"
         name = package.get("name")
         rules[root + "/"] = {
             "web": context == ROLES["frontend-web"][1],

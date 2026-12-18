@@ -48,6 +48,20 @@ def change(name="test.py", count=1):
 
 
 class RepositoryTests(unittest.TestCase):
+    def test_single_app_root_tag_and_nested_package(self):
+        docs = {
+            "package.json": '{"nx":{"tags":["type:frontend-web"]}}',
+            "src/api/package.json": '{"nx":{"tags":["type:backend-service"]}}',
+        }
+        index = discover(REPO, "head", [*docs, "src/main.ts", "docs/guide.md"], docs)
+        self.assertEqual(classify(index, "src/main.ts")[1]["component"], "Web app")
+        self.assertEqual(
+            classify(index, "src/api/server.ts")[1]["component"], "API services"
+        )
+        self.assertEqual(
+            classify(index, "docs/guide.md")[1]["component"], "Documentation"
+        )
+
     def test_longest_match_and_evidence(self):
         index = example()
         self.assertEqual(index["markdown"], 2)

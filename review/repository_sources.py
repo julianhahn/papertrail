@@ -10,7 +10,9 @@ def metadata_paths(entries):
     return [
         k
         for k in entries
-        if k.lower().endswith((".md", ".mdx")) or k.endswith("/package.json")
+        if k.lower().endswith((".md", ".mdx"))
+        or k == "package.json"
+        or k.endswith("/package.json")
     ]
 
 
