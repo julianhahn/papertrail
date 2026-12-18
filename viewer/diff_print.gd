@@ -34,7 +34,19 @@ func text(at, value, font, px, color, width):
 
 
 func _draw():
-	if data.has("rows"):
+	if data.has("batch"):
+		var atlas = data
+		for i in atlas.batch.size():
+			data = atlas.batch[i]
+			draw_set_transform(
+				Vector2((i % atlas.columns) * 320, floorf(float(i) / atlas.columns) * 176),
+				0,
+				Vector2(320. / 1920., 176. / 1058.)
+			)
+			print_diff()
+		data = atlas
+		draw_set_transform(Vector2.ZERO, 0)
+	elif data.has("rows"):
 		print_diff()
 	else:
 		print_board()
@@ -54,8 +66,8 @@ func print_board():
 
 func print_diff():
 	var accent = Color(ACCENTS[int(data.environment.get_slice("-", 1)) % ACCENTS.size()])
-	draw_rect(Rect2(Vector2.ZERO, size), PAPER)
-	draw_rect(Rect2(0, 0, size.x, 13), accent)
+	draw_rect(Rect2(0, 0, 1920, 1058), PAPER)
+	draw_rect(Rect2(0, 0, 1920, 13), accent)
 	var tail = "  %d / %d" % [data.part, data.parts] if data.parts > 1 else ""
 	text(Vector2(36, 67), "%03d   %s%s" % [data.ordinal, data.title, tail], mono, 39, accent, 1390)
 	text(

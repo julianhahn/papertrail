@@ -69,13 +69,10 @@ func card(parent, page, base):
 	return mount(parent, page, path, false)
 
 
-## Replace only the printed content. A dealt spread is already on the desk.
-func spread(parent, plates, pages, base, prepared = null):
+## Curated projects use pre-rendered artwork.
+func spread(parent, plates, pages, base):
 	for child in parent.get_children():
-		if child != prepared:
-			child.queue_free()
-	if prepared != null:
-		return true
+		child.queue_free()
 	if not boards(parent, plates, base):
 		return false
 	for page in pages:

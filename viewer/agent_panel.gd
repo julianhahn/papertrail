@@ -279,7 +279,12 @@ func submit(forget = false):
 			"provider": provider,
 			"head": desk.browser.snapshot.get("head", ""),
 			"base": desk.browser.snapshot.get("base", ""),
-			"visible": desk.pages.map(func(page): return page.get("path", "")),
+			"visible":
+			(
+				desk.browser.visible_paths()
+				if desk.browser.visible
+				else desk.pages.map(func(page): return page.get("path", ""))
+			),
 			"url": url,
 			"reset": forget,
 			"question": text,

@@ -12,6 +12,7 @@ class Desk:
 	extends Control
 	var catalog = Catalog.new()
 	var renderer = preload("res://page_renderer.gd").new()
+	var environment = Node3D.new()
 	var content = Node3D.new()
 	var heading = Label.new()
 	var info = Label.new()
@@ -23,6 +24,7 @@ class Desk:
 	func _ready():
 		add_child(heading)
 		add_child(info)
+		add_child(environment)
 		add_child(content)
 		var bar = HBoxContainer.new()
 		add_child(bar)
@@ -107,7 +109,31 @@ func fixture(slot):
 	return {"path": path, "spread": slot, "slot": 0}
 
 
+func check_large_table():
+	var table = Browser.Table.new()
+	for count in [1, 716]:
+		table.boards.append({"first": table.pages.size(), "count": count})
+		for i in count:
+			table.pages.append({})
+	table.arrange()
+	var points = table.WIDTH * 29. / 1920. * 2000. / 15.4 * 72. / 25.4
+	check(is_equal_approx(points, 14.), "physical print scale")
+	check(table.scale_factor > 1., "large table expands")
+	var seen = {}
+	for board in table.boards:
+		check(abs(board.x) + board.w * .5 <= 5.8 * table.scale_factor + .001, "board horizontal bounds")
+		check(abs(board.z) + board.h * .5 <= 3.175 * table.scale_factor + .001, "board vertical bounds")
+		for i in board.count:
+			var page = table.pages[board.first + i]
+			var key = Vector2(page.x, page.z)
+			seen[key] = true
+			check(abs(page.x - board.x) + table.WIDTH * .5 <= board.w * .5, "card inside board width")
+			check(abs(page.z - board.z) + table.HEIGHT * .5 <= board.h * .5, "card inside board height")
+	check(seen.size() == 717, "distinct positions")
+
+
 func run():
+	check_large_table()
 	var repo = {"nameWithOwner": "org/repo"}
 	var a = {
 		"url": "one",
@@ -170,23 +196,24 @@ func run():
 	browser.open(
 		{"revision": "before → after", "head": "after", "base": "before", "warnings": []}, working, null
 	)
-	check(browser.groups.get_popup().is_item_checked(0), "currently displayed component is marked")
+	check(desk.pages.size() == 2 and desk.plates.size() == 1, "single continuous table")
 	browser.fill_files("")
 	check(browser.picker.items.item_count == 2, "all files on open")
 	browser.fill_files("FILE1")
 	check(browser.picker.items.item_count == 1, "case-insensitive file search")
 	browser.choose_file(0)
-	check(browser.focused_slot == 0 and browser.position_index == 1, "focus selected result")
+	check(browser.focused_slot == 1 and browser.position_index == 1, "focus selected result")
 	browser.step(-1)
 	check(browser.focused_slot == 0 and browser.position_index == 0, "keep focus across spreads")
 	browser.step(-1)
 	check(browser.position_index == 0 and browser.previous.disabled, "first spread boundary")
 	desk.fit()
 	browser.step(1)
-	check(browser.focused_slot == -1 and browser.next.disabled, "last spread boundary")
+	browser.step(1)
+	check(browser.focused_slot == 1 and browser.next.disabled, "last spread boundary")
 	await process_frame
 	await process_frame
-	check(desk.content.get_child_count() == 2, "previous geometry released")
+	check(desk.content.get_child_count() == 1, "same table retained")
 	browser.clear()
 	check(not browser.visible and browser.snapshot.is_empty(), "close clears revision and navigation")
 	desk.queue_free()

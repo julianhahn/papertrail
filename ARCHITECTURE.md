@@ -33,7 +33,8 @@ Ask about PR → AgentPanel → PythonJob → pr_agent.py → acp_client.py
 | Change repository setup or refresh | [repository_index](review/repository_index.py) | A profile is shared by all PRs in one repository. |
 | Change GitHub reads | [github_source](review/github_source.py) | Both chat and diff use the same account and revision checks. |
 | Interpret a changed line | [patches](review/patches.py) | Preserve original line numbers before wrapping. |
-| Group files, split cards or change geometry | [diff_layout](review/diff_layout.py) | Keep card and board coordinates together. |
+| Group files or split cards | [diff_layout](review/diff_layout.py) | Preserve path order and storage chunk offsets. |
+| Change print scale or desk packing | [diff_table](viewer/diff_table.gd) | Use the same positions for the opening animation and final view. |
 | Change the stored review format | [diff_project](review/diff_project.py) | Publish through [project_store](project_store.py) and update the browser and tests. |
 | Change the overview | [stack_model](viewer/stack_model.gd), [folder_art](viewer/folder_art.gd), [folder_motion](viewer/folder_motion.gd) | Selection, appearance and animation have separate owners. |
 | Change a folder or its page turn | [folder_reader](viewer/folder_reader.gd), [desk_flow](viewer/desk_flow.gd) | The reader owns cover motion. The flow coordinates the desk. |
@@ -52,7 +53,7 @@ Ask about PR → AgentPanel → PythonJob → pr_agent.py → acp_client.py
 1. On first selection, the viewer starts repository indexing. A matching local Git remote takes priority. The reader lists the committed tree and reads Markdown, MDX and package manifests by blob ID. It ignores uncommitted changes and symlinks. Otherwise it reads the GitHub tree at a pinned commit. Only derived rules are cached.
 2. A package manifest or a conventional application directory defines a boundary. Explicit package tags outrank documented suffixes. The longest matching path prefix wins. Browser workers can refine a web package. Tests and translations stay with the component they cover. A directory label means the runtime could not be established. Package dependencies show direct consumers, not proof that a particular function runs there.
 3. View diff fetches every file page, verifies both revisions again and checks the number of unique paths. Rules assign each file to exactly one component. The patch parser keeps removed and added lines on the same card. The layout sorts by component and path and never mixes components on a spread.
-4. The builder writes a new version directory with `navigation.json`, `spread-N.json` and a cover. It replaces `scene.json` last. File search uses one entry per path pointing at its first card. Godot loads only the visible spread. A warning card records a missing patch. The app rejects an incomplete file inventory.
+4. The builder writes a new version directory with `navigation.json`, `spread-N.json` and a cover. It replaces `scene.json` last. File search uses one entry per path pointing at its first card. Godot combines the storage chunks into one board per component, ignoring legacy coordinates. Each atlas holds up to 64 thumbnails. Up to 16 nearby cards use full-resolution surfaces at reading zoom. A warning card records a missing patch. The app rejects an incomplete file inventory.
 5. The viewer can reopen a saved project locally. An explicit chat request fetches current evidence and rejects a different head or base. Chat budgets never limit printed cards.
 
 ## State and recovery

@@ -1,7 +1,9 @@
 extends HBoxContainer
-## Navigation for one immutable diff revision. Only the displayed spread is drawn.
+## Navigation for one immutable diff revision. Storage chunks share a single desk.
 
 const SearchPicker = preload("res://search_picker.gd")
+const Table = preload("res://diff_table.gd")
+var table
 var desk
 var picker = SearchPicker.new()
 var groups = MenuButton.new()
@@ -15,6 +17,7 @@ var base = ""
 var revision = ""
 var snapshot = {}
 var warnings = []
+var group_start = 0
 var focused_slot = -1
 var profile_revision = ""
 
@@ -31,11 +34,11 @@ func install(owner_desk, bar):
 	groups.get_popup().id_pressed.connect(go)
 	files = desk.button(self, "Files", open_files)
 	previous = desk.button(self, "‹", step.bind(-1))
-	previous.tooltip_text = "Previous spread  ←"
+	previous.tooltip_text = "Previous card  ←"
 	add_child(counter)
 	counter.add_theme_font_size_override("font_size", 14)
 	next = desk.button(self, "›", step.bind(1))
-	next.tooltip_text = "Next spread  →"
+	next.tooltip_text = "Next card  →"
 	picker.install(
 		desk,
 		"Changed files",
@@ -48,6 +51,8 @@ func install(owner_desk, bar):
 
 
 func clear():
+	table = null
+	desk.environment.scale = Vector3.ONE
 	hide()
 	picker.hide()
 	index = {}
@@ -77,8 +82,29 @@ func open(scene, path, prepared):
 		var item = index.spreads[i]
 		if item.part == 1:
 			popup.add_radio_check_item("%s    ·    %d" % [item.group, item.files], i)
+	for child in desk.content.get_children():
+		if child != prepared:
+			child.queue_free()
+	if prepared and prepared.has_meta("table"):
+		table = prepared.get_meta("table")
+		prepared.remove_meta("table")
+		for node in table.nodes:
+			node.show()
+	else:
+		table = Table.new()
+		if not table.load_pages(desk.catalog, base, index):
+			desk.info.text = "Incomplete review. Reopen this PR to rebuild."
+			return
+		table.mount(desk.content, desk.renderer)
+	desk.pages = table.pages
+	desk.plates = table.boards
+	desk.environment.scale = Vector3(table.scale_factor, 1, table.scale_factor)
 	show()
-	go(0, prepared)
+	desk.overview_info = "  " + revision + "    /    Double-click to read    /    ← → to browse"
+	if not warnings.is_empty():
+		desk.overview_info += "    /    %d incomplete patches" % warnings.size()
+	desk.fit()
+	desk.camera()
 
 
 func open_files():
@@ -103,22 +129,28 @@ func fill_files(term):
 func choose_file(i):
 	var entry = picker.items.get_item_metadata(i)
 	picker.hide()
-	if go(int(entry.spread)):
-		desk.focus(int(entry.slot))
+	desk.focus(table.offsets[int(entry.spread)] + int(entry.slot))
 
 
 func highlight(slot):
+	group_start = 0
 	focused_slot = slot
-	var focused = slot >= 0
-	var first = position_index == 0
-	var last = position_index + 1 == index.spreads.size()
-	previous.disabled = first and slot <= 0
-	next.disabled = last and (not focused or slot == desk.pages.size() - 1)
-	var unit = "card" if focused else "spread"
-	previous.tooltip_text = "Previous " + unit + "  ←"
-	next.tooltip_text = "Next " + unit + "  →"
-	if not focused:
+	previous.disabled = slot <= 0
+	next.disabled = slot == desk.pages.size() - 1
+	counter.text = "%d / %d" % [slot + 1, desk.pages.size()] if slot >= 0 else "%d cards" % desk.pages.size()
+	var menu = groups.get_popup()
+	for i in menu.item_count:
+		menu.set_item_checked(i, slot >= 0 and desk.pages[slot].board == i)
+	if slot < 0:
+		groups.text = "All components  ▾"
+		groups.tooltip_text = "Jump to component"
+		desk.heading.tooltip_text = ""
+		desk.info.tooltip_text = ""
 		return
+	position_index = desk.pages[slot].spread
+	var item = index.spreads[position_index]
+	groups.text = item.group + "  ▾"
+	groups.tooltip_text = item.group + " / %d files" % item.files
 	var page = desk.pages[slot]
 	desk.heading.text = page.title
 	var folder = page.get("root", "").trim_suffix("/")
@@ -129,41 +161,26 @@ func highlight(slot):
 	desk.heading.tooltip_text = page.path
 
 
+func highlight_group(board):
+	highlight(-1)
+	groups.text = board.title + "  ▾"
+	groups.get_popup().set_item_checked(desk.plates.find(board), true)
+	group_start = board.first
+	previous.disabled = group_start == 0
+
+
 func step(direction):
-	var focused = focused_slot >= 0
-	if focused:
-		var slot = focused_slot + direction
-		if slot >= 0 and slot < desk.pages.size():
-			desk.focus(slot)
-			return
-	var target = position_index + direction
-	if target < 0 or target >= index.spreads.size():
-		return
-	if go(target) and focused:
-		desk.focus(0 if direction > 0 else desk.pages.size() - 1)
+	var slot = focused_slot + direction if focused_slot >= 0 else group_start + mini(0, direction)
+	if slot >= 0 and slot < desk.pages.size():
+		desk.focus(slot)
 
 
-func go(number, prepared = null):
-	var data = desk.catalog.read_json(base.path_join("spread-%d.json" % number))
-	if not data.has("boards") or not data.has("pages"):
-		desk.info.text = "Could not read this spread. Reopen the PR to rebuild."
-		return false
-	position_index = number
-	desk.pages = data.pages
-	desk.plates = data.boards
-	if not desk.renderer.spread(desk.content, desk.plates, desk.pages, base, prepared):
-		desk.info.text = "Could not display this spread."
-		return false
-	var item = index.spreads[number]
-	var menu = groups.get_popup()
-	for i in menu.item_count:
-		menu.set_item_checked(i, menu.get_item_id(i) == number - int(item.part) + 1)
-	groups.text = item.group + "  ▾"
-	groups.tooltip_text = item.group + "   /   " + str(int(item.files)) + " files"
-	counter.text = "%d / %d" % [number + 1, index.spreads.size()]
-	desk.overview_info = "  " + revision + "    /    Double-click to read    /    ← → to browse"
-	if not warnings.is_empty():
-		desk.overview_info += "    /    %d incomplete patches" % warnings.size()
-	desk.fit()
-	desk.camera()
-	return true
+func go(number):
+	desk.inspect_board(table.boards[desk.pages[table.offsets[number]].board])
+
+
+func visible_paths():
+	var paths = {}
+	for i in table.details:
+		paths[desk.pages[i].path] = true
+	return paths.keys()

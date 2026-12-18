@@ -754,6 +754,13 @@ var projects = []
 var current = ""
 var version = ""
 var pages = []
+var environment = preload("res://desk_room.gd").new()
+
+
+func desk_scale():
+	return browser.table.scale_factor if browser.visible else 1.
+
+
 var aim = Vector3.ZERO
 var dist = 13.0
 var angle = 0.56
@@ -772,7 +779,7 @@ func _ready():
 	if OS.has_feature("editor"):
 		root = ProjectSettings.globalize_path("res://").path_join("..").simplify_path()
 	DisplayServer.window_set_min_size(Vector2i(850, 560))
-	var environment = preload("res://desk_room.gd").new()
+
 	add_child(environment)
 	environment.build(cam)
 	add_child(content)
@@ -1051,10 +1058,17 @@ func fit(lean = true):
 		angle = .34 if library else .56
 	offset = 0
 	aim = Vector3(0, 0, .39 if angle > 0 else 0)
-	dist = max(11.45, 16.75 / aspect() + 1.57)
+	dist = fit_distance()
+	if browser.visible:
+		dist *= desk_scale()
+		aim *= desk_scale()
 	if library and archive.visible:
 		aim.x = 1.95
 		dist = maxf(11.9, 22.1 / aspect() + 1.65)
+
+
+func fit_distance():
+	return maxf(11.45, 16.75 / aspect() + 1.57)
 
 
 func aspect():
@@ -1063,7 +1077,7 @@ func aspect():
 
 
 func room():
-	dist = 17.8
+	dist = 17.8 * desk_scale()
 	angle = 1.15
 	offset = -.29
 	aim = Vector3(0, 1, -1.25)
@@ -1088,7 +1102,7 @@ func focus(i):
 
 func inspect_board(q):
 	if browser.visible:
-		browser.highlight(-1)
+		browser.highlight_group(q)
 	offset = 0
 	angle = .14
 	aim = Vector3(q.x, 0, q.z)
@@ -1121,7 +1135,9 @@ func camera():
 	cam.position = aim + Vector3(sin(offset) * sin(angle), cos(angle), cos(offset) * sin(angle)) * distance
 	cam.h_offset = distance * tan(deg_to_rad(cam.fov * .5)) * aside / res.y
 	cam.rotation = Vector3(angle - PI / 2, offset, 0)
-	zoom_label.text = str(roundi(1145 / dist)) + "%"
+	if browser.visible:
+		browser.table.update_detail(aim, distance, aspect())
+	zoom_label.text = str(roundi(1145 * desk_scale() / dist)) + "%"
 
 
 func hit(pt):
@@ -1130,7 +1146,7 @@ func hit(pt):
 
 func zoom(f, pt):
 	var before = hit(pt)
-	dist = clamp(dist * f, .45, 20)
+	dist = clamp(dist * f, .45, 20 * desk_scale())
 	camera()
 	var after = hit(pt)
 	if before != null and after != null:
@@ -1270,8 +1286,8 @@ func _process(delta):
 	if timer > .6:
 		timer = 0
 		poll()
-	aim.x = clamp(aim.x, -6, 6)
-	aim.z = clamp(aim.z, -4, 4)
+	aim.x = clamp(aim.x, -6 * desk_scale(), 6 * desk_scale())
+	aim.z = clamp(aim.z, -4 * desk_scale(), 4 * desk_scale())
 	camera()
 
 

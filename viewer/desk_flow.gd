@@ -119,7 +119,7 @@ func ready_to_deal():
 		return
 	motion = desk.create_tween().set_parallel().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	motion.tween_property(desk, "aim", Vector3(0, 0, .39), .93)
-	motion.tween_property(desk, "dist", maxf(11.45, 16.75 / desk.aspect() + 1.57), .93)
+	motion.tween_property(desk, "dist", desk.fit_distance(), .93)
 	motion.tween_property(desk, "angle", .56, .93)
 	motion.chain().tween_callback(desk.archive.hide)
 	arrived = true
@@ -141,17 +141,19 @@ func project_ready(id):
 	if not data.has("version"):
 		failed("Missing review files. Close and reopen the folder.")
 		return
-	var spread = desk.catalog.read_json(root.path_join(data.version + "/spread-0.json"))
-	if not spread.has("pages"):
+	var base = root.path_join(data.version)
+	var navigation = desk.catalog.read_json(base.path_join("navigation.json"))
+	var table = preload("res://diff_table.gd").new()
+	if not table.load_pages(desk.catalog, base, navigation):
 		failed("This review is incomplete. Close and reopen the folder.")
 		return
 	project = id
 	if not id in desk.projects:
 		desk.projects.append(id)
 	desk.mapping[desk.reader.row.url] = id
-	preview = spread
+	preview = {"pages": table.pages.slice(0, 4), "total": table.pages.size(), "table": table}
 	preview.version = data.version
-	preview.project = id
+	stage.set_meta("table", table)
 
 
 func failed(message):
@@ -195,15 +197,26 @@ func _process(delta):
 	if delay > 0:
 		return
 	if dealt < preview.pages.size():
-		state = State.DEALING
-		var base = desk.root.path_join("projects/" + preview.project + "/" + preview.version)
-		if dealt == 0:
-			desk.renderer.boards(stage, preview.boards, base)
-		var page = preview.pages[dealt]
-		var node = desk.renderer.card(stage, page, base)
-		if not node:
-			failed("Could not display this page.")
+		var table = preview.table
+		if state == State.SEARCHING:
+			state = State.DEALING
+			table.mount(stage, desk.renderer)
+			for card in table.nodes:
+				card.hide()
+			var factor = table.scale_factor
+			motion = desk.create_tween().set_parallel().set_trans(Tween.TRANS_SINE).set_ease(
+				Tween.EASE_IN_OUT
+			)
+			motion.tween_property(desk.environment, "scale", Vector3(factor, 1, factor), .7)
+			motion.tween_property(desk, "dist", desk.fit_distance() * factor, .7)
+			motion.tween_property(desk, "aim", Vector3(0, 0, .39) * factor, .7)
+			motion.tween_property(folder, "position", folder.position * Vector3(factor, 1, factor), .7)
+			motion.tween_property(folder, "scale", folder.scale * factor, .7)
+			delay = .72
 			return
+		var page = preview.pages[dealt]
+		var node = table.nodes[dealt]
+		node.show()
 		var dest = node.position
 		var start = folder.to_global(Vector3(0, .25, 0))
 		node.position = start
@@ -219,7 +232,7 @@ func _process(delta):
 	elif project != "":
 		state = State.FINISHING
 		motion = desk.create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-		motion.tween_property(folder, "position", Vector3(-11, 1, -5), .55)
+		motion.tween_property(folder, "position", Vector3(-11, 1, -5) * preview.table.scale_factor, .55)
 		motion.tween_callback(finish)
 
 
